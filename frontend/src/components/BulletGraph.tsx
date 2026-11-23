@@ -9,38 +9,40 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from 'recharts';
-
-export interface BulletGraphProps {
-  calories: { value: number; target: number };
-  carbs: { value: number; target: number };
-  protein: { value: number; target: number };
-  fiber: { value: number; target: number };
-}
+import type { Nutrients, Targets } from '../types';
 
 interface Row {
   label: string;
   value: number;
   target: number;
   unit: string;
+  decimals: number;
   pct: number;
   color: string;
 }
 
-function buildRow(label: string, unit: string, value: number, target: number, color: string): Row {
-  const pct = target > 0 ? (value / target) * 100 : 0;
-  return { label, value, target, unit, pct, color };
+function buildRow(
+  label: string,
+  unit: string,
+  decimals: number,
+  value: number,
+  target: number,
+  color: string
+): Row {
+  return { label, unit, decimals, value, target, color, pct: target > 0 ? (value / target) * 100 : 0 };
 }
 
-// Bullet-graph-style overview: for each metric, a horizontal bar shows the
-// percentage of the daily target reached, with a reference line at 100%.
-export default function BulletGraph({ calories, carbs, protein, fiber }: BulletGraphProps) {
-  const data: Row[] = [
-    buildRow('Kalorien', 'kcal', calories.value, calories.target, '#2e7d32'),
-    buildRow('Kohlenhydrate', 'g', carbs.value, carbs.target, '#1565c0'),
-    buildRow('Eiweiß', 'g', protein.value, protein.target, '#6a1b9a'),
-    buildRow('Ballaststoffe', 'g', fiber.value, fiber.target, '#ef6c00'),
-  ];
+const fmt = (v: number, decimals: number) => v.toFixed(decimals).replace('.', ',');
 
+// Horizontal bars show each value as a percentage of its target; the dashed
+// line marks 100 % (the target).
+export default function BulletGraph({ values, targets }: { values: Nutrients; targets: Targets }) {
+  const data: Row[] = [
+    buildRow('Kalorien', 'kcal', 0, values.calories, targets.calories, '#2e7d32'),
+    buildRow('Salz', 'g', 1, values.saltG, targets.saltG, '#455a64'),
+    buildRow('Fett', 'g', 0, values.fatG, targets.fatG, '#f9a825'),
+    buildRow('Eiweiß', 'g', 0, values.proteinG, targets.proteinG, '#6a1b9a'),
+  ];
   const maxPct = Math.max(100, ...data.map((d) => d.pct)) * 1.1;
 
   return (
@@ -51,7 +53,7 @@ export default function BulletGraph({ calories, carbs, protein, fiber }: BulletG
           <YAxis
             type="category"
             dataKey="label"
-            width={90}
+            width={70}
             tick={{ fontSize: 12 }}
             axisLine={false}
             tickLine={false}
@@ -59,10 +61,10 @@ export default function BulletGraph({ calories, carbs, protein, fiber }: BulletG
           <ReferenceLine x={100} stroke="#333" strokeDasharray="3 3" />
           <Tooltip
             formatter={
-              ((_value: unknown, _name: unknown, item: { payload?: Row }) => {
-                const row = item?.payload;
-                if (!row) return '';
-                return [`${Math.round(row.value)} / ${Math.round(row.target)} ${row.unit}`, row.label];
+              ((_v: unknown, _n: unknown, item: { payload?: Row }) => {
+                const r = item?.payload;
+                if (!r) return '';
+                return [`${fmt(r.value, r.decimals)} / ${fmt(r.target, r.decimals)} ${r.unit}`, r.label];
               }) as never
             }
           />
@@ -74,9 +76,9 @@ export default function BulletGraph({ calories, carbs, protein, fiber }: BulletG
         </BarChart>
       </ResponsiveContainer>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', px: 1 }}>
-        {data.map((row) => (
-          <Typography key={row.label} variant="caption" color="text.secondary">
-            {Math.round(row.value)}/{Math.round(row.target)} {row.unit}
+        {data.map((r) => (
+          <Typography key={r.label} variant="caption" color="text.secondary">
+            {fmt(r.value, r.decimals)}/{fmt(r.target, r.decimals)} {r.unit}
           </Typography>
         ))}
       </Box>

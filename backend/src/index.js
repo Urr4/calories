@@ -23,11 +23,10 @@ async function main() {
   const app = express();
   app.use(express.json());
 
-  app.use('/api/persons', require('./routes/persons'));
-  app.use('/api/foods', require('./routes/foods'));
+  app.use('/api/ingredients', require('./routes/ingredients'));
   app.use('/api/meals', require('./routes/meals'));
-  app.use('/api/entries', require('./routes/entries'));
-  app.use('/api/summary', require('./routes/summary'));
+  app.use('/api/stats', require('./routes/stats'));
+  app.use('/api/targets', require('./routes/targets'));
   app.use('/api/off-config', require('./routes/off-config'));
 
   // Serve the built frontend (production/Docker image); harmless if the dist

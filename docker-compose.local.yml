@@ -16,12 +16,14 @@ services:
       PORT: "3003"
       DB_PATH: /data/calories.db
       OFF_MODE: stub
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
     volumes:
       - calories-local-data:/data
     ports:
       - "3003:3003"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3003/api/persons"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3003/api/targets"]
       interval: 30s
       timeout: 10s
       retries: 3

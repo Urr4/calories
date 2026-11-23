@@ -31,7 +31,7 @@ function lookupStub(barcode) {
     proteinPer100g: entry.protein_per_100g,
     fatPer100g: entry.fat_per_100g,
     carbsPer100g: entry.carbs_per_100g,
-    fiberPer100g: entry.fiber_per_100g,
+    saltPer100g: entry.salt_per_100g,
     source: 'stub',
   };
 }
@@ -55,9 +55,16 @@ async function lookupLive(barcode) {
     proteinPer100g: nutriments['proteins_100g'] ?? 0,
     fatPer100g: nutriments['fat_100g'] ?? 0,
     carbsPer100g: nutriments['carbohydrates_100g'] ?? 0,
-    fiberPer100g: nutriments['fiber_100g'] ?? 0,
+    saltPer100g: saltFrom(nutriments),
     source: 'openfoodfacts',
   };
+}
+
+// Falls back to sodium (salt = sodium * 2.5) if no salt value is published.
+function saltFrom(nutriments) {
+  if (nutriments['salt_100g'] != null) return nutriments['salt_100g'];
+  if (nutriments['sodium_100g'] != null) return nutriments['sodium_100g'] * 2.5;
+  return 0;
 }
 
 // Reads the stored Open Food Facts config (username/password/app_uuid/session

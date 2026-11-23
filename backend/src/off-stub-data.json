@@ -6,7 +6,7 @@
     "protein_per_100g": 13.5,
     "fat_per_100g": 7,
     "carbs_per_100g": 58,
-    "fiber_per_100g": 10
+    "salt_per_100g": 0.02
   },
   {
     "barcode": "4104420101019",
@@ -15,7 +15,7 @@
     "protein_per_100g": 3.3,
     "fat_per_100g": 3.6,
     "carbs_per_100g": 4.7,
-    "fiber_per_100g": 0
+    "salt_per_100g": 0.1
   },
   {
     "barcode": "4311501569818",
@@ -24,7 +24,7 @@
     "protein_per_100g": 7.5,
     "fat_per_100g": 1.9,
     "carbs_per_100g": 38,
-    "fiber_per_100g": 7.2
+    "salt_per_100g": 1.1
   },
   {
     "barcode": "40111700",
@@ -33,7 +33,7 @@
     "protein_per_100g": 1.1,
     "fat_per_100g": 0.3,
     "carbs_per_100g": 22.8,
-    "fiber_per_100g": 2.6
+    "salt_per_100g": 0
   },
   {
     "barcode": "4008400301569",
@@ -42,6 +42,6 @@
     "protein_per_100g": 3.5,
     "fat_per_100g": 3.5,
     "carbs_per_100g": 4.7,
-    "fiber_per_100g": 0
+    "salt_per_100g": 0.13
   }
 ]

@@ -1,67 +1,38 @@
 import axios from 'axios';
-import type {
-  BarcodeLookupResult,
-  Food,
-  LogEntry,
-  Meal,
-  MealSlot,
-  Person,
-  Summary,
-} from '../types';
+import type { DayStats, Ingredient, Meal, ParsedItem, Targets } from '../types';
 
 const api = axios.create({ baseURL: '/api' });
 
-export const personsApi = {
-  list: () => api.get<Person[]>('/persons').then((r) => r.data),
-  create: (name: string) => api.post<Person>('/persons', { name }).then((r) => r.data),
-  updateTargets: (
-    id: string,
-    targets: { calories: number; carbs_g: number; protein_g: number; fiber_g: number }
-  ) => api.put<Person>(`/persons/${id}/targets`, targets).then((r) => r.data),
-};
-
-export const foodsApi = {
-  list: (personId: string, q?: string) =>
-    api.get<Food[]>('/foods', { params: { personId, q } }).then((r) => r.data),
-  create: (food: {
-    name: string;
-    barcode?: string | null;
-    caloriesPer100g: number;
-    proteinPer100g: number;
-    fatPer100g: number;
-    carbsPer100g: number;
-    fiberPer100g: number;
-  }) => api.post<Food>('/foods', food).then((r) => r.data),
-  lookupBarcode: (barcode: string) =>
-    api
-      .get<BarcodeLookupResult>(`/foods/lookup/${encodeURIComponent(barcode)}`)
-      .then((r) => r.data),
-};
+export function errorMessage(err: unknown, fallback: string): string {
+  return (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
+}
 
 export const mealsApi = {
-  list: (personId: string, q?: string) =>
-    api.get<Meal[]>('/meals', { params: { personId, q } }).then((r) => r.data),
-  create: (meal: { name: string; ingredients: { foodId: string; quantityG: number }[] }) =>
-    api.post<Meal>('/meals', meal).then((r) => r.data),
-};
-
-export const entriesApi = {
-  list: (personId: string, date: string) =>
-    api.get<LogEntry[]>('/entries', { params: { personId, date } }).then((r) => r.data),
-  create: (entry: {
-    personId: string;
+  parse: (text: string) =>
+    api.post<{ items: ParsedItem[] }>('/meals/parse', { text }).then((r) => r.data.items),
+  create: (meal: {
     date: string;
-    mealSlot: MealSlot;
-    itemType: 'food' | 'meal';
-    itemId: string;
-    quantityG?: number;
-  }) => api.post<LogEntry>('/entries', entry).then((r) => r.data),
-  remove: (id: string) => api.delete(`/entries/${id}`),
+    text: string;
+    items: { ingredientId: string; quantityG: number }[];
+  }) => api.post<Meal>('/meals', meal).then((r) => r.data),
+  list: (date: string) => api.get<Meal[]>('/meals', { params: { date } }).then((r) => r.data),
+  remove: (id: string) => api.delete(`/meals/${id}`),
 };
 
-export const summaryApi = {
-  get: (personId: string, date: string) =>
-    api.get<Summary>('/summary', { params: { personId, date } }).then((r) => r.data),
+export const ingredientsApi = {
+  // Stores the decision that `name` is the product with this barcode.
+  resolve: (name: string, barcode: string) =>
+    api.post<Ingredient>('/ingredients', { name, barcode }).then((r) => r.data),
+};
+
+export const statsApi = {
+  get: (from: string, to: string) =>
+    api.get<DayStats[]>('/stats', { params: { from, to } }).then((r) => r.data),
+};
+
+export const targetsApi = {
+  get: () => api.get<Targets>('/targets').then((r) => r.data),
+  save: (targets: Targets) => api.put<Targets>('/targets', targets).then((r) => r.data),
 };
 
 export interface OffConfigStatus {

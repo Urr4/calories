@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Box,
+  Card,
+  CardContent,
+  IconButton,
+  List,
+  ListItem,
+  ListItemText,
+  TextField,
+  Typography,
+} from '@mui/material';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { mealsApi } from '../api/client';
+import { addDays, formatDate } from '../dates';
+import type { Meal, Targets } from '../types';
+import BulletGraph from '../components/BulletGraph';
+import MealInput from '../components/MealInput';
+import { nutrientLine, sumNutrients } from '../nutrients';
+
+interface Props {
+  date: string;
+  onDateChange: (date: string) => void;
+  targets: Targets;
+}
+
+export default function DayPage({ date, onDateChange, targets }: Props) {
+  const [meals, setMeals] = useState<Meal[]>([]);
+
+  const load = useCallback(() => {
+    mealsApi.list(date).then(setMeals);
+  }, [date]);
+
+  useEffect(load, [load]);
+
+  const total = useMemo(() => sumNutrients(meals), [meals]);
+
+  const remove = async (id: string) => {
+    await mealsApi.remove(id);
+    load();
+  };
+
+  return (
+    <Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, pt: 1 }}>
+        <IconButton onClick={() => onDateChange(addDays(date, -1))} aria-label="Vorheriger Tag">
+          <ChevronLeftIcon />
+        </IconButton>
+        <Box sx={{ textAlign: 'center' }}>
+          <Typography variant="subtitle1" fontWeight={600}>{formatDate(date)}</Typography>
+          <TextField
+            type="date"
+            size="small"
+            value={date}
+            onChange={(e) => e.target.value && onDateChange(e.target.value)}
+            variant="standard"
+          />
+        </Box>
+        <IconButton onClick={() => onDateChange(addDays(date, 1))} aria-label="Nächster Tag">
+          <ChevronRightIcon />
+        </IconButton>
+      </Box>
+
+      <MealInput date={date} onSaved={load} />
+
+      <Card sx={{ mx: 2, mb: 2 }}>
+        <CardContent sx={{ pb: '8px !important' }}>
+          <Typography variant="subtitle2">Soll/Ist</Typography>
+          <BulletGraph values={total} targets={targets} />
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mx: 2, mb: 2 }}>
+        <CardContent>
+          <Typography variant="subtitle2">Summe des Tages</Typography>
+          <Typography variant="body2" color="text.secondary">{nutrientLine(total)}</Typography>
+        </CardContent>
+      </Card>
+
+      <Typography variant="subtitle2" sx={{ px: 2 }}>Mahlzeiten</Typography>
+      {meals.length === 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
+          Noch nichts eingetragen.
+        </Typography>
+      )}
+      <List>
+        {meals.map((m) => (
+          <ListItem
+            key={m.id}
+            divider
+            secondaryAction={
+              <IconButton edge="end" aria-label="Löschen" onClick={() => remove(m.id)}>
+                <DeleteIcon />
+              </IconButton>
+            }
+          >
+            <ListItemText
+              primary={m.text}
+              secondary={
+                <>
+                  {m.items.map((i) => `${Math.round(i.quantityG)} g ${i.name}`).join(', ')}
+                  <br />
+                  {nutrientLine(m)}
+                </>
+              }
+            />
+          </ListItem>
+        ))}
+      </List>
+    </Box>
+  );
+}

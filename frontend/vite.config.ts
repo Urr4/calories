@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: {
         name: 'Kalorienzähler',
         short_name: 'Kalorien',
-        description: 'Mahlzeiten und Nahrungsmittel tracken',
+        description: 'Mahlzeiten per Freitext tracken',
         theme_color: '#2e7d32',
         background_color: '#ffffff',
         display: 'standalone',

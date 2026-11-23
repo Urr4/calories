@@ -1,28 +1,28 @@
 # calories – Kalorienzähler-PWA
 
-Mobile-first Progressive Web App zum Tracken von Kalorien, Kohlenhydraten,
-Eiweiß und Ballaststoffen über Mahlzeiten (Frühstück/Mittag/Abend/Snack) und
-Nahrungsmittel, für mehrere Nutzer auf einem gemeinsamen Gerät.
+Mobile-first Progressive Web App zum Tracken von Kalorien, Salz, Eiweiß,
+Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 
 ## Features
 
-- Tagesansicht mit Bullet-Graph (Kalorien/Kohlenhydrate/Eiweiß/Ballaststoffe vs.
-  Tagesziel) und den vier Mahlzeit-Sektionen.
-- Eintragen per Swipe-Geste: links = Frühstück, hoch = Mittag, rechts = Abend,
-  runter = Snack.
-- Liste aus Mahlzeiten und Zutaten, sortiert nach Nutzungshäufigkeit des
-  aktiven Nutzers.
-- Neue Zutaten per Kamera-Barcode-Scan (Open Food Facts) anlegen, Werte
-  editierbar.
-- Neue Mahlzeiten aus mehreren Zutaten mit Mengenangaben erstellen.
-- Nutzer-Dropdown oben rechts (geräte-lokal, ohne Login), individuelle
-  Tagesziele pro Nutzer.
+- **Freitext-Eingabe**: z. B. „50g Haferflocken mit 100ml 3.5% Milch“. Ein LLM
+  (Ollama) zerlegt den Text in Zutaten mit Gramm-Mengen, die Nährwerte
+  (Kalorien, Salz, Eiweiß, Kohlenhydrate, Fett) kommen von Open Food Facts.
+- **Barcode-Zuordnung**: Wird eine Zutat zum ersten Mal genannt, wird der
+  Barcode gescannt (oder manuell eingegeben), um das konkrete OFF-Produkt zu
+  bestimmen. Die Entscheidung wird gespeichert; bekannte Zutaten werden dem LLM
+  mitgegeben, damit sie in gleicher Schreibweise wiedererkannt werden.
+- **Tagesansicht**: Mahlzeiten des Tages, Summe der Nährwerte und ein
+  Soll/Ist-Graph für Kalorien, Salz, Fett und Eiweiß.
+- **Zeitraum-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
+  wählbaren Zeitraum.
+- **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).
 
 ## Tech-Stack
 
 - **Frontend**: React + TypeScript + Vite + MUI, `vite-plugin-pwa`,
-  `html5-qrcode` (Barcode-Scan), Recharts (Bullet-Graph).
+  `html5-qrcode` (Barcode-Scan), Recharts (Soll/Ist-Graph).
 - **Backend**: Node.js + Express + `sql.js` (dateibasiertes SQLite).
 - **Deployment**: Docker (Multi-Stage-Build), Docker Swarm Stack.
 
@@ -40,6 +40,9 @@ npm install
 npm run dev             # http://localhost:5173, proxied /api -> localhost:3003
 ```
 
+Das LLM wird über Ollama angesprochen: `OLLAMA_URL` (Default
+`http://localhost:11434`) und `OLLAMA_MODEL` (Default `llama3.1`).
+
 Im Backend steuert die Env-Variable `OFF_MODE` den Open-Food-Facts-Zugriff:
 - `stub` (Default): Barcode-Lookups werden aus `backend/src/off-stub-data.json`
   beantwortet – funktioniert komplett offline, ideal für lokale Entwicklung.
@@ -47,7 +50,7 @@ Im Backend steuert die Env-Variable `OFF_MODE` den Open-Food-Facts-Zugriff:
 
 ### Open Food Facts Zugang (authentifizierte Anfragen)
 
-Über das Benutzer-Menü oben rechts → "Open Food Facts Zugang" kann der eigene
+Über das Einstellungen-Menü oben rechts → "Open Food Facts Zugang" kann der eigene
 Open-Food-Facts-Benutzername und das Passwort hinterlegt werden. Beim
 Speichern führt das Backend einen initialen Login gegen `/cgi/auth.pl` aus
 (`POST https://world.openfoodfacts.org/cgi/auth.pl`) und speichert das
@@ -133,8 +136,8 @@ SQLite-Datenbank liegt persistent auf der NAS unter
 ## Projektstruktur
 
 ```
-backend/    Express-API + sql.js-Datenbank (persons, foods, meals, log_entries)
-frontend/   React/Vite-PWA (Tagesansicht, Add-Sheet, Barcode-Scan, ...)
+backend/    Express-API + sql.js-Datenbank (ingredients, meals, meal_items, settings)
+frontend/   React/Vite-PWA (Tagesansicht, Zeitraum, Barcode-Scan, ...)
 Dockerfile               Multi-Stage-Build (Frontend + Backend)
 docker-compose.yml        Produktions-Stack (NAS-Bind-Mount, OFF_MODE=live)
 docker-compose.local.yml  Lokaler Stack (lokales Volume, OFF_MODE=stub)

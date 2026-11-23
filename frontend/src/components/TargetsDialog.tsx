@@ -7,87 +7,83 @@ import {
   Button,
   TextField,
   Stack,
+  Alert,
 } from '@mui/material';
-import { usePersonContext } from '../context/PersonContext';
+import { errorMessage, targetsApi } from '../api/client';
+import type { Targets } from '../types';
 
 interface Props {
   open: boolean;
+  targets: Targets;
   onClose: () => void;
+  onSaved: (targets: Targets) => void;
 }
 
-export default function TargetsDialog({ open, onClose }: Props) {
-  const { activePerson, updateActivePersonTargets } = usePersonContext();
-  const [calories, setCalories] = useState('2000');
-  const [carbs, setCarbs] = useState('250');
-  const [protein, setProtein] = useState('100');
-  const [fiber, setFiber] = useState('30');
-  const [saving, setSaving] = useState(false);
+const FIELDS: { key: keyof Targets; label: string }[] = [
+  { key: 'calories', label: 'Kalorien (kcal)' },
+  { key: 'saltG', label: 'Salz (g)' },
+  { key: 'fatG', label: 'Fett (g)' },
+  { key: 'proteinG', label: 'Eiweiß (g)' },
+];
+
+export default function TargetsDialog({ open, targets, onClose, onSaved }: Props) {
+  const [values, setValues] = useState<Record<keyof Targets, string>>(toStrings(targets));
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activePerson) {
-      setCalories(String(activePerson.calories));
-      setCarbs(String(activePerson.carbs_g));
-      setProtein(String(activePerson.protein_g));
-      setFiber(String(activePerson.fiber_g));
+    if (open) {
+      setValues(toStrings(targets));
+      setError(null);
     }
-  }, [activePerson, open]);
+  }, [open, targets]);
 
-  const handleSave = async () => {
-    setSaving(true);
+  const parsed = Object.fromEntries(
+    FIELDS.map(({ key }) => [key, Number(values[key].replace(',', '.'))])
+  ) as unknown as Targets;
+  const valid = FIELDS.every(({ key }) => parsed[key] > 0);
+
+  const save = async () => {
     try {
-      await updateActivePersonTargets({
-        calories: Number(calories),
-        carbs_g: Number(carbs),
-        protein_g: Number(protein),
-        fiber_g: Number(fiber),
-      });
+      onSaved(await targetsApi.save(parsed));
       onClose();
-    } finally {
-      setSaving(false);
+    } catch (err) {
+      setError(errorMessage(err, 'Speichern fehlgeschlagen.'));
     }
   };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>Tagesziele für {activePerson?.name}</DialogTitle>
+      <DialogTitle>Tägliche Soll-Mengen</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField
-            label="Kalorien (kcal)"
-            type="number"
-            value={calories}
-            onChange={(e) => setCalories(e.target.value)}
-            fullWidth
-          />
-          <TextField
-            label="Kohlenhydrate (g)"
-            type="number"
-            value={carbs}
-            onChange={(e) => setCarbs(e.target.value)}
-            fullWidth
-          />
-          <TextField
-            label="Eiweiß (g)"
-            type="number"
-            value={protein}
-            onChange={(e) => setProtein(e.target.value)}
-            fullWidth
-          />
-          <TextField
-            label="Ballaststoffe (g)"
-            type="number"
-            value={fiber}
-            onChange={(e) => setFiber(e.target.value)}
-            fullWidth
-          />
+          {error && <Alert severity="error">{error}</Alert>}
+          {FIELDS.map(({ key, label }) => (
+            <TextField
+              key={key}
+              label={label}
+              value={values[key]}
+              onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+              fullWidth
+            />
+          ))}
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Abbrechen</Button>
-        <Button onClick={handleSave} variant="contained" disabled={saving}>
+        <Button variant="contained" onClick={save} disabled={!valid}>
           Speichern
         </Button>
       </DialogActions>
     </Dialog>
   );
+}
+
+function toStrings(t: Targets): Record<keyof Targets, string> {
+  return {
+    calories: String(t.calories),
+    saltG: String(t.saltG),
+    fatG: String(t.fatG),
+    proteinG: String(t.proteinG),
+  };
 }

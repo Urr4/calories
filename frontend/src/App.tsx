@@ -1,15 +1,86 @@
-import { ThemeProvider, CssBaseline } from '@mui/material';
+import { useEffect, useState } from 'react';
+import {
+  AppBar,
+  BottomNavigation,
+  BottomNavigationAction,
+  Box,
+  CssBaseline,
+  IconButton,
+  Menu,
+  MenuItem,
+  Paper,
+  ThemeProvider,
+  Toolbar,
+  Typography,
+} from '@mui/material';
+import TodayIcon from '@mui/icons-material/Today';
+import DateRangeIcon from '@mui/icons-material/DateRange';
+import SettingsIcon from '@mui/icons-material/Settings';
 import theme from './theme';
-import { PersonProvider } from './context/PersonContext';
-import TodayPage from './pages/TodayPage';
+import { targetsApi } from './api/client';
+import { toDateString } from './dates';
+import type { Targets } from './types';
+import DayPage from './pages/DayPage';
+import PeriodPage from './pages/PeriodPage';
+import TargetsDialog from './components/TargetsDialog';
+import OffConfigDialog from './components/OffConfigDialog';
+
+const DEFAULT_TARGETS: Targets = { calories: 2000, saltG: 6, proteinG: 80, fatG: 70 };
 
 export default function App() {
+  const [tab, setTab] = useState<'day' | 'period'>('day');
+  const [date, setDate] = useState(toDateString(new Date()));
+  const [targets, setTargets] = useState<Targets>(DEFAULT_TARGETS);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [targetsOpen, setTargetsOpen] = useState(false);
+  const [offOpen, setOffOpen] = useState(false);
+
+  useEffect(() => {
+    targetsApi.get().then(setTargets);
+  }, []);
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <PersonProvider>
-        <TodayPage />
-      </PersonProvider>
+      <AppBar position="sticky" color="primary">
+        <Toolbar>
+          <Typography variant="h6" sx={{ flexGrow: 1 }}>Kalorien</Typography>
+          <IconButton color="inherit" aria-label="Einstellungen" onClick={(e) => setMenuAnchor(e.currentTarget)}>
+            <SettingsIcon />
+          </IconButton>
+          <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+            <MenuItem onClick={() => { setMenuAnchor(null); setTargetsOpen(true); }}>
+              Soll-Mengen
+            </MenuItem>
+            <MenuItem onClick={() => { setMenuAnchor(null); setOffOpen(true); }}>
+              Open Food Facts Zugang
+            </MenuItem>
+          </Menu>
+        </Toolbar>
+      </AppBar>
+
+      <Box sx={{ pb: 10, maxWidth: 720, mx: 'auto' }}>
+        {tab === 'day' ? (
+          <DayPage date={date} onDateChange={setDate} targets={targets} />
+        ) : (
+          <PeriodPage />
+        )}
+      </Box>
+
+      <Paper sx={{ position: 'fixed', bottom: 0, left: 0, right: 0 }} elevation={3}>
+        <BottomNavigation showLabels value={tab} onChange={(_, v) => setTab(v)}>
+          <BottomNavigationAction label="Tag" value="day" icon={<TodayIcon />} />
+          <BottomNavigationAction label="Zeitraum" value="period" icon={<DateRangeIcon />} />
+        </BottomNavigation>
+      </Paper>
+
+      <TargetsDialog
+        open={targetsOpen}
+        targets={targets}
+        onClose={() => setTargetsOpen(false)}
+        onSaved={setTargets}
+      />
+      <OffConfigDialog open={offOpen} onClose={() => setOffOpen(false)} />
     </ThemeProvider>
   );
 }

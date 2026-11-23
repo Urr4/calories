@@ -14,64 +14,67 @@ function saveDb() {
 }
 
 function migrate() {
+  // The app was rewritten around free-text meals; drop the legacy tables.
   _db.exec(`
-    CREATE TABLE IF NOT EXISTS persons (
-      id         TEXT PRIMARY KEY,
-      name       TEXT NOT NULL UNIQUE,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    DROP TABLE IF EXISTS log_entries;
+    DROP TABLE IF EXISTS meal_ingredients;
+    DROP TABLE IF EXISTS person_targets;
+    DROP TABLE IF EXISTS persons;
+  `);
+  const mealCols = all('PRAGMA table_info(meals)').map((c) => c.name);
+  if (mealCols.length && !mealCols.includes('entry_date')) {
+    _db.exec('DROP TABLE meals; DROP TABLE foods;');
+  }
+
+  _db.exec(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key   TEXT PRIMARY KEY,
+      value REAL NOT NULL
     );
 
-    CREATE TABLE IF NOT EXISTS person_targets (
-      person_id  TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
-      calories   REAL NOT NULL DEFAULT 2000,
-      carbs_g    REAL NOT NULL DEFAULT 250,
-      protein_g  REAL NOT NULL DEFAULT 100,
-      fiber_g    REAL NOT NULL DEFAULT 30
-    );
-
-    CREATE TABLE IF NOT EXISTS foods (
+    -- The stored decision which Open Food Facts product an ingredient name
+    -- refers to. name_key is the normalized (lower-case) name.
+    CREATE TABLE IF NOT EXISTS ingredients (
       id                TEXT PRIMARY KEY,
+      name_key          TEXT NOT NULL UNIQUE,
       name              TEXT NOT NULL,
-      barcode           TEXT UNIQUE,
+      barcode           TEXT NOT NULL,
+      product_name      TEXT,
       calories_per_100g REAL NOT NULL DEFAULT 0,
+      salt_per_100g     REAL NOT NULL DEFAULT 0,
       protein_per_100g  REAL NOT NULL DEFAULT 0,
-      fat_per_100g      REAL NOT NULL DEFAULT 0,
       carbs_per_100g    REAL NOT NULL DEFAULT 0,
-      fiber_per_100g    REAL NOT NULL DEFAULT 0,
+      fat_per_100g      REAL NOT NULL DEFAULT 0,
       created_at        TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS meals (
       id         TEXT PRIMARY KEY,
-      name       TEXT NOT NULL,
+      entry_date TEXT NOT NULL,
+      text       TEXT NOT NULL,
+      calories   REAL NOT NULL DEFAULT 0,
+      salt_g     REAL NOT NULL DEFAULT 0,
+      protein_g  REAL NOT NULL DEFAULT 0,
+      carbs_g    REAL NOT NULL DEFAULT 0,
+      fat_g      REAL NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS meal_ingredients (
-      id         TEXT PRIMARY KEY,
-      meal_id    TEXT NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
-      food_id    TEXT NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
-      quantity_g REAL NOT NULL DEFAULT 0
+    CREATE TABLE IF NOT EXISTS meal_items (
+      id            TEXT PRIMARY KEY,
+      meal_id       TEXT NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+      ingredient_id TEXT REFERENCES ingredients(id) ON DELETE SET NULL,
+      name          TEXT NOT NULL,
+      quantity_g    REAL NOT NULL DEFAULT 0,
+      calories      REAL NOT NULL DEFAULT 0,
+      salt_g        REAL NOT NULL DEFAULT 0,
+      protein_g     REAL NOT NULL DEFAULT 0,
+      carbs_g       REAL NOT NULL DEFAULT 0,
+      fat_g         REAL NOT NULL DEFAULT 0
     );
 
-    CREATE TABLE IF NOT EXISTS log_entries (
-      id          TEXT PRIMARY KEY,
-      person_id   TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
-      entry_date  TEXT NOT NULL,
-      meal_slot   TEXT NOT NULL CHECK(meal_slot IN ('breakfast', 'lunch', 'dinner', 'snack')),
-      item_type   TEXT NOT NULL CHECK(item_type IN ('food', 'meal')),
-      item_id     TEXT NOT NULL,
-      quantity_g  REAL,
-      calories    REAL NOT NULL DEFAULT 0,
-      protein_g   REAL NOT NULL DEFAULT 0,
-      carbs_g     REAL NOT NULL DEFAULT 0,
-      fiber_g     REAL NOT NULL DEFAULT 0,
-      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_log_entries_person_date ON log_entries(person_id, entry_date);
-    CREATE INDEX IF NOT EXISTS idx_log_entries_person_item ON log_entries(person_id, item_type, item_id);
-    CREATE INDEX IF NOT EXISTS idx_meal_ingredients_meal ON meal_ingredients(meal_id);
+    CREATE INDEX IF NOT EXISTS idx_meals_date ON meals(entry_date);
+    CREATE INDEX IF NOT EXISTS idx_meal_items_meal ON meal_items(meal_id);
 
     -- Single-row table holding the Open Food Facts account used to make
     -- authenticated requests to the API (username/password entered on the

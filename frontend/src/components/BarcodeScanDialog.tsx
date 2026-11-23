@@ -9,6 +9,7 @@ import {
   Box,
   Typography,
   Alert,
+  TextField,
 } from '@mui/material';
 
 const SCANNER_ELEMENT_ID = 'barcode-scanner-view';
@@ -16,13 +17,16 @@ const SCANNER_ELEMENT_ID = 'barcode-scanner-view';
 interface Props {
   open: boolean;
   onClose: () => void;
+  ingredientName: string;
+  busy?: boolean;
+  error?: string | null;
   onDetected: (barcode: string) => void;
-  onManualEntry: () => void;
 }
 
-export default function BarcodeScanDialog({ open, onClose, onDetected, onManualEntry }: Props) {
+export default function BarcodeScanDialog({ open, onClose, ingredientName, busy, error: lookupError, onDetected }: Props) {
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [manual, setManual] = useState('');
 
   const stopScanner = useCallback(() => {
     const scanner = scannerRef.current;
@@ -62,6 +66,8 @@ export default function BarcodeScanDialog({ open, onClose, onDetected, onManualE
           if (detected) return;
           detected = true;
           onDetected(decodedText);
+          // allow another attempt after a failed lookup
+          setTimeout(() => { detected = false; }, 3000);
         },
         () => {
           // per-frame decode failures are expected while searching; ignore
@@ -91,16 +97,34 @@ export default function BarcodeScanDialog({ open, onClose, onDetected, onManualE
       maxWidth="xs"
       slotProps={{ transition: { onEntered: handleEntered, onExited: handleExited } }}
     >
-      <DialogTitle>Barcode scannen</DialogTitle>
+      <DialogTitle>Barcode für „{ingredientName}“ scannen</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {lookupError && <Alert severity="warning" sx={{ mb: 2 }}>{lookupError}</Alert>}
         <Box id={SCANNER_ELEMENT_ID} sx={{ width: '100%', minHeight: 240 }} />
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Barcode der Zutat in den Rahmen halten.
+          „{ingredientName}“ wurde zum ersten Mal genannt. Barcode des Produkts in den Rahmen
+          halten – die Zuordnung wird gespeichert.
         </Typography>
+        <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+          <TextField
+            size="small"
+            label="Barcode manuell"
+            value={manual}
+            onChange={(e) => setManual(e.target.value.replace(/\D/g, ''))}
+            slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+            fullWidth
+          />
+          <Button
+            variant="outlined"
+            disabled={busy || manual.length < 6}
+            onClick={() => onDetected(manual)}
+          >
+            OK
+          </Button>
+        </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onManualEntry}>Manuell eingeben</Button>
         <Button onClick={onClose}>Abbrechen</Button>
       </DialogActions>
     </Dialog>

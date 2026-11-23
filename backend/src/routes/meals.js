@@ -1,102 +1,123 @@
 const express = require('express');
 const db = require('../db');
+const ollama = require('../ollama');
+const { nameKey } = require('../util');
+const { toApi: ingredientToApi } = require('./ingredients');
 
 const router = express.Router();
 
-function loadMealIngredients(mealId) {
-  return db.all(
-    `SELECT mi.id, mi.food_id, mi.quantity_g, f.name AS food_name,
-            f.calories_per_100g, f.protein_per_100g, f.fat_per_100g, f.carbs_per_100g, f.fiber_per_100g
-     FROM meal_ingredients mi
-     JOIN foods f ON f.id = mi.food_id
-     WHERE mi.meal_id = ?`,
-    [mealId]
-  );
+const NUTRIENTS = ['calories', 'salt_g', 'protein_g', 'carbs_g', 'fat_g'];
+
+function mealToApi(meal, items) {
+  return {
+    id: meal.id,
+    date: meal.entry_date,
+    text: meal.text,
+    createdAt: meal.created_at,
+    calories: meal.calories,
+    saltG: meal.salt_g,
+    proteinG: meal.protein_g,
+    carbsG: meal.carbs_g,
+    fatG: meal.fat_g,
+    items: items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      quantityG: i.quantity_g,
+      calories: i.calories,
+      saltG: i.salt_g,
+      proteinG: i.protein_g,
+      carbsG: i.carbs_g,
+      fatG: i.fat_g,
+    })),
+  };
 }
 
-function nutritionForIngredients(ingredients) {
-  return ingredients.reduce(
-    (acc, ing) => {
-      const factor = ing.quantity_g / 100;
-      acc.calories += ing.calories_per_100g * factor;
-      acc.protein_g += ing.protein_per_100g * factor;
-      acc.fat_g += ing.fat_per_100g * factor;
-      acc.carbs_g += ing.carbs_per_100g * factor;
-      acc.fiber_g += ing.fiber_per_100g * factor;
-      return acc;
-    },
-    { calories: 0, protein_g: 0, fat_g: 0, carbs_g: 0, fiber_g: 0 }
-  );
-}
+// Runs the LLM over the free text and splits the result into ingredients we
+// already know (a barcode decision exists) and ones that still need a scan.
+router.post('/parse', async (req, res) => {
+  const text = String(req.body.text ?? '').trim();
+  if (!text) return res.status(400).json({ error: 'text erforderlich' });
 
-// Lists meals, sorted by how often the given person has logged them.
-router.get('/', (req, res) => {
-  const { personId, q } = req.query;
-  const search = q ? `%${q.trim()}%` : null;
-
-  let meals;
-  if (personId) {
-    meals = db.all(
-      `SELECT m.*, COALESCE(u.usage_count, 0) AS usage_count
-       FROM meals m
-       LEFT JOIN (
-         SELECT item_id, COUNT(*) AS usage_count
-         FROM log_entries
-         WHERE person_id = ? AND item_type = 'meal'
-         GROUP BY item_id
-       ) u ON u.item_id = m.id
-       WHERE (? IS NULL OR m.name LIKE ?)
-       ORDER BY usage_count DESC, m.name COLLATE NOCASE`,
-      [personId, search, search]
-    );
-  } else {
-    meals = db.all(
-      `SELECT m.*, 0 AS usage_count FROM meals m
-       WHERE (? IS NULL OR m.name LIKE ?)
-       ORDER BY m.name COLLATE NOCASE`,
-      [search, search]
-    );
+  try {
+    const known = db.all('SELECT * FROM ingredients ORDER BY name');
+    const items = await ollama.extractIngredients(text, known.map((k) => k.name));
+    const byKey = new Map(known.map((k) => [k.name_key, k]));
+    res.json({
+      items: items.map((i) => {
+        const ing = byKey.get(nameKey(i.name));
+        return {
+          name: ing ? ing.name : i.name,
+          quantityG: i.quantityG,
+          ingredient: ing ? ingredientToApi(ing) : null,
+        };
+      }),
+    });
+  } catch (err) {
+    console.error('Meal parsing failed', err);
+    res.status(502).json({ error: err.message || 'Analyse fehlgeschlagen' });
   }
-
-  const withNutrition = meals.map((meal) => {
-    const ingredients = loadMealIngredients(meal.id);
-    return { ...meal, ingredients, nutritionPerPortion: nutritionForIngredients(ingredients) };
-  });
-
-  res.json(withNutrition);
 });
 
+// Saves a meal; nutrition is computed from the stored per-100g values.
 router.post('/', (req, res) => {
-  const { name, ingredients } = req.body;
-  if (!name || !name.trim()) {
-    return res.status(400).json({ error: 'name is required' });
+  const { date, text, items } = req.body;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || !text || !Array.isArray(items) || !items.length) {
+    return res.status(400).json({ error: 'date, text und items erforderlich' });
   }
-  if (!Array.isArray(ingredients) || ingredients.length === 0) {
-    return res.status(400).json({ error: 'ingredients must be a non-empty array' });
-  }
-  for (const ing of ingredients) {
-    if (!ing.foodId || typeof ing.quantityG !== 'number' || ing.quantityG <= 0) {
-      return res.status(400).json({ error: 'each ingredient needs foodId and a positive quantityG' });
+
+  const rows = [];
+  for (const item of items) {
+    const ing = db.get('SELECT * FROM ingredients WHERE id = ?', [item.ingredientId]);
+    const q = Number(item.quantityG);
+    if (!ing || !(q > 0)) {
+      return res.status(400).json({ error: 'ungültige Zutat oder Menge' });
     }
-    const food = db.get('SELECT id FROM foods WHERE id = ?', [ing.foodId]);
-    if (!food) return res.status(400).json({ error: `unknown foodId: ${ing.foodId}` });
+    const f = q / 100;
+    rows.push({
+      id: db.newId(),
+      ingredientId: ing.id,
+      name: ing.name,
+      quantityG: q,
+      calories: ing.calories_per_100g * f,
+      salt_g: ing.salt_per_100g * f,
+      protein_g: ing.protein_per_100g * f,
+      carbs_g: ing.carbs_per_100g * f,
+      fat_g: ing.fat_per_100g * f,
+    });
   }
+  const total = (k) => rows.reduce((sum, r) => sum + r[k], 0);
 
   const mealId = db.newId();
-  db.run('INSERT INTO meals (id, name) VALUES (?, ?)', [mealId, name.trim()]);
-  for (const ing of ingredients) {
-    db.run('INSERT INTO meal_ingredients (id, meal_id, food_id, quantity_g) VALUES (?, ?, ?, ?)', [
-      db.newId(),
-      mealId,
-      ing.foodId,
-      ing.quantityG,
-    ]);
+  db.run(
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [mealId, date, String(text), ...NUTRIENTS.map(total)]
+  );
+  for (const r of rows) {
+    db.run(
+      `INSERT INTO meal_items (id, meal_id, ingredient_id, name, quantity_g, calories, salt_g,
+         protein_g, carbs_g, fat_g) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, mealId, r.ingredientId, r.name, r.quantityG, r.calories, r.salt_g, r.protein_g,
+        r.carbs_g, r.fat_g]
+    );
   }
-
   const meal = db.get('SELECT * FROM meals WHERE id = ?', [mealId]);
-  const mealIngredients = loadMealIngredients(mealId);
-  res.status(201).json({ ...meal, ingredients: mealIngredients, nutritionPerPortion: nutritionForIngredients(mealIngredients) });
+  res.status(201).json(mealToApi(meal, db.all('SELECT * FROM meal_items WHERE meal_id = ?', [mealId])));
+});
+
+router.get('/', (req, res) => {
+  const date = String(req.query.date ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'date erforderlich' });
+  const meals = db.all('SELECT * FROM meals WHERE entry_date = ? ORDER BY created_at', [date]);
+  res.json(
+    meals.map((m) => mealToApi(m, db.all('SELECT * FROM meal_items WHERE meal_id = ?', [m.id])))
+  );
+});
+
+router.delete('/:id', (req, res) => {
+  db.run('DELETE FROM meal_items WHERE meal_id = ?', [req.params.id]);
+  db.run('DELETE FROM meals WHERE id = ?', [req.params.id]);
+  res.status(204).end();
 });
 
 module.exports = router;
-module.exports.nutritionForIngredients = nutritionForIngredients;
