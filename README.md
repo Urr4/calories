@@ -100,8 +100,8 @@ Voraussetzungen (analog zu `../mealplaner` und `../taster`): NFS-Share der
 Synology NAS ist auf dem Pi unter `/volume1/cloudstorage` gemountet.
 
 Jeder Push auf `main` baut per GitHub Actions ein ARM64-Image und legt es als
-`ghcr.io/urr4/calories:latest` ab. **Shepherd** (Stack im Repo `taster`, Ordner
-`shepherd/`) aktualisiert den Service auf dem Pi automatisch. Secrets sind nicht
+`ghcr.io/urr4/calories:latest` ab. **Shepherd** (Stack im Repo
+`shepherd-bootstrap`) aktualisiert den Service auf dem Pi automatisch. Secrets sind nicht
 nötig (die Open-Food-Facts-Zugangsdaten werden in der App hinterlegt).
 
 ### Einmalige Einrichtung auf Pi1

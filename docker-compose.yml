@@ -17,7 +17,7 @@
 #  Erreichbar unter:
 #    http://pi1:3003   (kein Kamera-Zugriff möglich - Browser blockieren
 #                        getUserMedia außerhalb von HTTPS/localhost)
-#    https://pi1:3443  (selbstsigniertes Zertifikat, siehe setup.sh;
+#    https://pi1:3443  (selbstsigniertes Zertifikat, wird von der App erzeugt;
 #                        Zertifikatswarnung im Browser einmalig bestätigen)
 # ─────────────────────────────────────────────────────────────────────────────
 
