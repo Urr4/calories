@@ -25,7 +25,7 @@ FROM mirror.gcr.io/library/node:20-alpine
 
 WORKDIR /app
 
-RUN addgroup -S calories && adduser -S calories -G calories
+RUN apk add --no-cache openssl && addgroup -S calories && adduser -S calories -G calories
 
 COPY --from=backend-deps /app/backend/node_modules ./backend/node_modules
 COPY backend/ ./backend/

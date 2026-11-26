@@ -3,6 +3,7 @@ const fs = require('fs');
 const https = require('https');
 const express = require('express');
 const db = require('./db');
+const { ensureSelfSignedCert } = require('./tls');
 
 const PORT = process.env.PORT || 3003;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'calories.db');
@@ -43,7 +44,7 @@ async function main() {
     console.log(`calories backend listening on port ${PORT} (DB: ${DB_PATH})`);
   });
 
-  if (fs.existsSync(TLS_CERT_PATH) && fs.existsSync(TLS_KEY_PATH)) {
+  if (ensureSelfSignedCert(TLS_CERT_PATH, TLS_KEY_PATH)) {
     const options = {
       cert: fs.readFileSync(TLS_CERT_PATH),
       key: fs.readFileSync(TLS_KEY_PATH),

@@ -73,8 +73,8 @@ Food Facts erlaubt das für Lesezugriffe).
 
 Browser erlauben `getUserMedia` (Kamera-Zugriff) nur in einem "secure
 context" – HTTPS oder `localhost`. Reines `http://pi1:3003` reicht dafür
-nicht, unabhängig von erteilten Berechtigungen. `setup.sh` generiert deshalb
-beim Deployment ein selbstsigniertes TLS-Zertifikat (siehe `setup_tls()`,
+nicht, unabhängig von erteilten Berechtigungen. Das Backend generiert deshalb
+beim ersten Start ein selbstsigniertes TLS-Zertifikat (`backend/src/tls.js`,
 liegt auf der NAS unter `.../calories/tls/{cert,key}.pem`, also persistent).
 Das Backend startet automatisch zusätzlich einen HTTPS-Listener (Port 3443,
 steuerbar über `HTTPS_PORT`/`TLS_CERT_PATH`/`TLS_KEY_PATH`), sobald dort ein
@@ -82,7 +82,7 @@ Zertifikat gefunden wird – ansonsten läuft nur HTTP (z. B. lokale
 Entwicklung). Barcode-Scan funktioniert daher nur über `https://pi1:3443`;
 der Browser zeigt dort einmalig eine Zertifikatswarnung (selbstsigniert), die
 einmal pro Gerät bestätigt werden muss ("Erweitert" -> "Trotzdem
-fortfahren"). Zertifikat neu generieren: `./setup.sh --wipe-tls`.
+fortfahren").
 
 ## Lokal per Docker starten (ohne NAS, ohne Internet)
 
@@ -99,41 +99,30 @@ trotz HTTP, da `localhost` von Browsern als secure context behandelt wird.
 Voraussetzungen (analog zu `../mealplaner` und `../taster`): NFS-Share der
 Synology NAS ist auf dem Pi unter `/volume1/cloudstorage` gemountet.
 
-### Erstinstallation
+Jeder Push auf `main` baut per GitHub Actions ein ARM64-Image und legt es als
+`ghcr.io/urr4/calories:latest` ab. **Shepherd** (Stack im Repo `taster`, Ordner
+`shepherd/`) aktualisiert den Service auf dem Pi automatisch. Secrets sind nicht
+nötig (die Open-Food-Facts-Zugangsdaten werden in der App hinterlegt).
+
+### Einmalige Einrichtung auf Pi1
 
 ```bash
-./setup.sh
-```
-
-Das Skript ist idempotent (Pakete/Swarm/NFS-Mount/Datenverzeichnis/Image/Stack)
-und kann beliebig oft ausgeführt werden. Optional: `./setup.sh --wipe-db` löscht
-die SQLite-Datenbank auf der NAS (mit Sicherheitsabfrage).
-
-### Nach Code-Änderungen
-
-```bash
-./redeploy.sh
-```
-
-Baut das Image neu und aktualisiert den laufenden Service im Swarm.
-
-Beide Skripte können manuell durch dieselben Schritte ersetzt werden:
-
-```bash
-# einmalig auf dem Swarm-Manager:
+# NFS-Share mounten (falls noch nicht geschehen) und Datenverzeichnis anlegen:
 sudo mkdir -p /volume1/cloudstorage/docker-swarm-data/calories
 sudo chmod 777 /volume1/cloudstorage/docker-swarm-data/calories
 
-# Image bauen und deployen:
-docker build --platform linux/arm64 -t calories:latest .
-docker stack deploy -c docker-compose.yml calories
+# Stack deployen (nur beim ersten Mal und nach Änderungen an docker-compose.yml):
+cd ~/calories && git pull
+docker stack deploy --with-registry-auth -c docker-compose.yml calories
 ```
 
+Das selbstsignierte TLS-Zertifikat erzeugt das Backend beim ersten Start selbst
+(`backend/src/tls.js`). Datenbank löschen: Service auf 0 skalieren und
+`/volume1/cloudstorage/docker-swarm-data/calories/calories.db` entfernen.
+Zertifikat neu generieren: `tls/`-Ordner im selben Verzeichnis löschen und den
+Service neu starten.
+
 Erreichbar unter `http://pi1:3003` bzw. `https://pi1:3443` (Kamera-Zugriff).
-Ohne das `setup.sh`-Skript fehlt allerdings das TLS-Zertifikat – dann muss es
-manuell erzeugt werden (siehe `setup_tls()` in `setup.sh`). Die
-SQLite-Datenbank liegt persistent auf der NAS unter
-`/volume1/cloudstorage/docker-swarm-data/calories`.
 
 ## Projektstruktur
 
@@ -143,6 +132,5 @@ frontend/   React/Vite-PWA (Tagesansicht, Zeitraum, Barcode-Scan, ...)
 Dockerfile               Multi-Stage-Build (Frontend + Backend)
 docker-compose.yml        Produktions-Stack (NAS-Bind-Mount, OFF_MODE=live)
 docker-compose.local.yml  Lokaler Stack (lokales Volume, OFF_MODE=stub)
-setup.sh                   Erstkonfiguration & Deployment auf dem Pi (idempotent)
-redeploy.sh                Image neu bauen & Stack nach Code-Änderungen aktualisieren
+.github/workflows/         Image-Build (GHCR) bei Push auf main
 ```

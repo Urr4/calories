@@ -10,9 +10,9 @@
 #       sudo mkdir -p /volume1/cloudstorage/docker-swarm-data/calories
 #       sudo chmod 777 /volume1/cloudstorage/docker-swarm-data/calories
 #
-#  3. Deployen:
-#       docker build --platform linux/arm64 -t calories:latest .
-#       docker stack deploy -c docker-compose.yml calories
+#  3. Deployen (nur beim ersten Mal und bei Änderungen an dieser Datei;
+#     neue App-Versionen rollt Shepherd automatisch aus):
+#       docker stack deploy --with-registry-auth -c docker-compose.yml calories
 #
 #  Erreichbar unter:
 #    http://pi1:3003   (kein Kamera-Zugriff möglich - Browser blockieren
@@ -23,7 +23,7 @@
 
 services:
   app:
-    image: calories:latest
+    image: ghcr.io/urr4/calories:latest
     environment:
       PORT: "3003"
       HTTPS_PORT: "3443"
@@ -49,6 +49,8 @@ services:
       start_period: 40s
     deploy:
       replicas: 1
+      labels:
+        - shepherd.autoupdate=true
       restart_policy:
         condition: any
         delay: 10s
