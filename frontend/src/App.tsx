@@ -24,6 +24,7 @@ import DayPage from './pages/DayPage';
 import PeriodPage from './pages/PeriodPage';
 import TargetsDialog from './components/TargetsDialog';
 import OffConfigDialog from './components/OffConfigDialog';
+import OllamaConfigDialog from './components/OllamaConfigDialog';
 
 const DEFAULT_TARGETS: Targets = { calories: 2000, saltG: 6, proteinG: 80, fatG: 70 };
 
@@ -34,6 +35,7 @@ export default function App() {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [targetsOpen, setTargetsOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
+  const [ollamaOpen, setOllamaOpen] = useState(false);
 
   useEffect(() => {
     targetsApi.get().then(setTargets);
@@ -54,6 +56,9 @@ export default function App() {
             </MenuItem>
             <MenuItem onClick={() => { setMenuAnchor(null); setOffOpen(true); }}>
               Open Food Facts Zugang
+            </MenuItem>
+            <MenuItem onClick={() => { setMenuAnchor(null); setOllamaOpen(true); }}>
+              Ollama URL
             </MenuItem>
           </Menu>
         </Toolbar>
@@ -81,6 +86,7 @@ export default function App() {
         onSaved={setTargets}
       />
       <OffConfigDialog open={offOpen} onClose={() => setOffOpen(false)} />
+      <OllamaConfigDialog open={ollamaOpen} onClose={() => setOllamaOpen(false)} />
     </ThemeProvider>
   );
 }

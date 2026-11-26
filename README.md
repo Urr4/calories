@@ -40,8 +40,10 @@ npm install
 npm run dev             # http://localhost:5173, proxied /api -> localhost:3003
 ```
 
-Das LLM wird über Ollama angesprochen: `OLLAMA_URL` (Default
-`http://localhost:11434`) und `OLLAMA_MODEL` (Default `llama3.1`).
+Das LLM wird über Ollama angesprochen. Die URL wird in der App unter
+Einstellungen → „Ollama URL“ gepflegt (Default `http://stefans-pc:11434`,
+überschreibbar per Env `OLLAMA_URL` als Startwert); das Modell steuert
+`OLLAMA_MODEL` (Default `llama3.1`).
 
 Im Backend steuert die Env-Variable `OFF_MODE` den Open-Food-Facts-Zugriff:
 - `stub` (Default): Barcode-Lookups werden aus `backend/src/off-stub-data.json`

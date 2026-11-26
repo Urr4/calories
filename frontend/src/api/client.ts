@@ -48,3 +48,8 @@ export const offConfigApi = {
     api.post<OffConfigStatus>('/off-config', { username, password }).then((r) => r.data),
   remove: () => api.delete('/off-config'),
 };
+
+export const ollamaConfigApi = {
+  get: () => api.get<{ url: string }>('/ollama-config').then((r) => r.data),
+  save: (url: string) => api.put<{ url: string }>('/ollama-config', { url }).then((r) => r.data),
+};

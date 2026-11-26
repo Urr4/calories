@@ -1,6 +1,8 @@
 const { default: fetch } = require('node-fetch');
 
-const OLLAMA_URL = (process.env.OLLAMA_URL || 'http://localhost:11434').replace(/\/$/, '');
+const db = require('./db');
+
+const DEFAULT_OLLAMA_URL = process.env.OLLAMA_URL || 'http://stefans-pc:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.1';
 
 const SYSTEM_PROMPT = `Du extrahierst aus der Beschreibung einer Mahlzeit die einzelnen Zutaten.
@@ -11,6 +13,20 @@ Regeln:
 - Fettgehalt, Sorte o.Ä. gehört in den Namen, nicht als eigene Zutat.
 - Wird eine Zutat aus der Liste bekannter Zutaten gemeint, verwende exakt deren Schreibweise.`;
 
+// The URL is maintained in the app's config menu; falls back to the default.
+function getOllamaUrl() {
+  const row = db.get('SELECT value FROM text_settings WHERE key = ?', ['ollama_url']);
+  return (row ? row.value : DEFAULT_OLLAMA_URL).replace(/\/$/, '');
+}
+
+function setOllamaUrl(url) {
+  db.run(
+    `INSERT INTO text_settings (key, value) VALUES ('ollama_url', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [url]
+  );
+}
+
 // Asks the LLM for the ingredients (name + grams) contained in a free-text
 // meal description. knownNames are passed along so the model reuses existing
 // spellings and already-decided ingredients don't need to be scanned again.
@@ -19,7 +35,7 @@ async function extractIngredients(text, knownNames = []) {
     ? `\n\nBekannte Zutaten: ${knownNames.join('; ')}`
     : '';
 
-  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+  const res = await fetch(`${getOllamaUrl()}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -63,4 +79,4 @@ function parseItems(content) {
   return items;
 }
 
-module.exports = { extractIngredients, parseItems, OLLAMA_URL, OLLAMA_MODEL };
+module.exports = { extractIngredients, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

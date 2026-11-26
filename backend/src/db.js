@@ -32,6 +32,11 @@ function migrate() {
       value REAL NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS text_settings (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
     -- The stored decision which Open Food Facts product an ingredient name
     -- refers to. name_key is the normalized (lower-case) name.
     CREATE TABLE IF NOT EXISTS ingredients (
