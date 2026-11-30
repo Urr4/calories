@@ -3,6 +3,7 @@ import {
   Box,
   Card,
   CardContent,
+  Chip,
   IconButton,
   List,
   ListItem,
@@ -98,10 +99,20 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
           >
             <ListItemText
               primary={m.text}
+              slotProps={{ secondary: { component: 'div' } }}
               secondary={
                 <>
-                  {m.items.map((i) => `${Math.round(i.quantityG)} g ${i.name}`).join(', ')}
-                  <br />
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, my: 0.5 }}>
+                    {m.items.map((i) => (
+                      <Chip
+                        key={i.id}
+                        size="small"
+                        color="primary"
+                        variant="outlined"
+                        label={`${Math.round(i.quantityG)} g ${i.name} · ${Math.round(i.calories)} kcal`}
+                      />
+                    ))}
+                  </Box>
                   {nutrientLine(m)}
                 </>
               }

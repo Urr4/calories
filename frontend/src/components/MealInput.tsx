@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Stack, TextField } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Snackbar, Stack, TextField } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
 import type { Ingredient, Meal, ParsedItem } from '../types';
@@ -34,6 +34,9 @@ export default function MealInput({ date, onSaved }: Props) {
   const [manual, setManual] = useState(false);
   const [rows, setRows] = useState<Row[]>([{ name: '', quantity: '' }]);
   const [known, setKnown] = useState<Ingredient[]>([]);
+  const [savedInfo, setSavedInfo] = useState<string | null>(null);
+  // Blocks re-entry while a meal is being parsed or saved (double taps, repeated events).
+  const inFlight = useRef(false);
 
   // Stored ingredients, offered as suggestions in manual mode.
   useEffect(() => {
@@ -52,6 +55,8 @@ export default function MealInput({ date, onSaved }: Props) {
       setPending(p);
       return;
     }
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       const meal = await mealsApi.create({
@@ -61,24 +66,29 @@ export default function MealInput({ date, onSaved }: Props) {
       });
       setText('');
       reset();
+      setSavedInfo(`Eingetragen: ${meal.items.map((i) => `${Math.round(i.quantityG)} g ${i.name}`).join(', ')}`);
       onSaved(meal);
     } catch (err) {
       reset();
       setError(errorMessage(err, 'Mahlzeit konnte nicht gespeichert werden.'));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
 
   const submit = async () => {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
       const items = await mealsApi.parse(text.trim());
       setBusy(false);
+      inFlight.current = false;
       await proceed({ text: text.trim(), items });
     } catch (err) {
+      inFlight.current = false;
       setBusy(false);
       setError(errorMessage(err, 'Analyse fehlgeschlagen.'));
     }
@@ -90,7 +100,7 @@ export default function MealInput({ date, onSaved }: Props) {
 
   // Names that are not stored yet end up in the same picker as parsed meals.
   const submitManual = async () => {
-    if (!manualReady || busy) return;
+    if (!manualReady || busy || inFlight.current) return;
     const filled = rows.filter(rowValid);
     const byName = new Map(known.map((k) => [k.name.toLowerCase(), k]));
     const items: ParsedItem[] = filled.map((r) => {
@@ -230,6 +240,11 @@ export default function MealInput({ date, onSaved }: Props) {
           onClose={() => setScanning(false)}
         />
       )}
+      <Snackbar open={!!savedInfo} autoHideDuration={6000} onClose={() => setSavedInfo(null)}>
+        <Alert severity="success" variant="filled" onClose={() => setSavedInfo(null)} sx={{ width: '100%' }}>
+          {savedInfo}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }
