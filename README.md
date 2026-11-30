@@ -8,10 +8,14 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 - **Freitext-Eingabe**: z. B. „50g Haferflocken mit 100ml 3.5% Milch“. Ein LLM
   (Ollama) zerlegt den Text in Zutaten mit Gramm-Mengen, die Nährwerte
   (Kalorien, Salz, Eiweiß, Kohlenhydrate, Fett) kommen von Open Food Facts.
-- **Barcode-Zuordnung**: Wird eine Zutat zum ersten Mal genannt, wird der
-  Barcode gescannt (oder manuell eingegeben), um das konkrete OFF-Produkt zu
-  bestimmen. Die Entscheidung wird gespeichert; bekannte Zutaten werden dem LLM
-  mitgegeben, damit sie in gleicher Schreibweise wiedererkannt werden.
+- **Zutaten-Zuordnung**: Reihenfolge: 1. eigene DB (bekannte Zutaten werden ohne
+  Rückfrage genommen), 2. Open Food Facts (Textsuche oder Barcode-Scan),
+  3. USDA FoodData Central (allgemeine Lebensmittel wie Ei oder Zwiebel, Namen
+  per Ollama übersetzt), 4. manuelle Eingabe der Nährwerte. Jede Auswahl wird
+  unter dem Zutatnamen gespeichert; bekannte Zutaten werden dem LLM mitgegeben,
+  damit sie in gleicher Schreibweise wiedererkannt werden.
+- **Zubereitete Speisen**: Das LLM zerlegt z. B. „Spiegelei“ in Ei (60 g) und
+  Butter (5 g). Wer „1 Ei und 5g Butter“ schreibt, bekommt genau das.
 - **Tagesansicht**: Mahlzeiten des Tages, Summe der Nährwerte und ein
   Soll/Ist-Graph für Kalorien, Salz, Fett und Eiweiß.
 - **Zeitraum-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
@@ -44,6 +48,11 @@ Das LLM wird über Ollama angesprochen. Die URL wird in der App unter
 Einstellungen → „Ollama URL“ gepflegt (Default `http://stefans-pc:11434`,
 überschreibbar per Env `OLLAMA_URL` als Startwert); das Modell steuert
 `OLLAMA_MODEL` (Default `llama3.1`).
+
+Für die USDA-Suche gibt es einen kostenlosen API-Key
+(<https://fdc.nal.usda.gov/api-key-signup.html>) in der Env `USDA_API_KEY`; ohne
+Key wird der stark limitierte `DEMO_KEY` genutzt. Auf dem Pi steht er in
+`~/secrets/calories.env` (vor dem Deploy mit `set -a; . ~/secrets/calories.env; set +a`).
 
 Im Backend steuert die Env-Variable `OFF_MODE` den Open-Food-Facts-Zugriff:
 - `stub` (Default): Barcode-Lookups werden aus `backend/src/off-stub-data.json`

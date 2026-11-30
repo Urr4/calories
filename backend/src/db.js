@@ -13,6 +13,28 @@ function saveDb() {
   fs.renameSync(tmp, _dbPath);
 }
 
+// The stored decision which source (Open Food Facts, USDA, manual entry) an
+// ingredient name refers to. name_key is the normalized (lower-case) name.
+function createIngredientsTable(table = 'ingredients') {
+  _db.exec(`
+    CREATE TABLE IF NOT EXISTS ${table} (
+      id                TEXT PRIMARY KEY,
+      name_key          TEXT NOT NULL UNIQUE,
+      name              TEXT NOT NULL,
+      barcode           TEXT,
+      product_name      TEXT,
+      calories_per_100g REAL NOT NULL DEFAULT 0,
+      salt_per_100g     REAL NOT NULL DEFAULT 0,
+      protein_per_100g  REAL NOT NULL DEFAULT 0,
+      carbs_per_100g    REAL NOT NULL DEFAULT 0,
+      fat_per_100g      REAL NOT NULL DEFAULT 0,
+      created_at        TEXT NOT NULL DEFAULT (datetime('now')),
+      source            TEXT NOT NULL DEFAULT 'openfoodfacts',
+      source_id         TEXT
+    );
+  `);
+}
+
 function migrate() {
   // The app was rewritten around free-text meals; drop the legacy tables.
   _db.exec(`
@@ -26,6 +48,26 @@ function migrate() {
     _db.exec('DROP TABLE meals; DROP TABLE foods;');
   }
 
+  // Ingredients used to require a barcode; they can now also come from USDA or
+  // be entered by hand, so rebuild the table with a nullable barcode + source.
+  const ingCols = all('PRAGMA table_info(ingredients)').map((c) => c.name);
+  if (ingCols.length && !ingCols.includes('source')) {
+    // Copy into a new table and rename it afterwards, so FKs in meal_items keep
+    // pointing at "ingredients".
+    createIngredientsTable('ingredients_new');
+    _db.exec(`
+      INSERT INTO ingredients_new (id, name_key, name, barcode, product_name, calories_per_100g,
+        salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, created_at, source, source_id)
+      SELECT id, name_key, name, barcode, product_name, calories_per_100g, salt_per_100g,
+        protein_per_100g, carbs_per_100g, fat_per_100g, created_at, 'openfoodfacts', barcode
+      FROM ingredients;
+      DROP TABLE ingredients;
+      ALTER TABLE ingredients_new RENAME TO ingredients;
+    `);
+  }
+
+  createIngredientsTable();
+
   _db.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
@@ -35,22 +77,6 @@ function migrate() {
     CREATE TABLE IF NOT EXISTS text_settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
-    );
-
-    -- The stored decision which Open Food Facts product an ingredient name
-    -- refers to. name_key is the normalized (lower-case) name.
-    CREATE TABLE IF NOT EXISTS ingredients (
-      id                TEXT PRIMARY KEY,
-      name_key          TEXT NOT NULL UNIQUE,
-      name              TEXT NOT NULL,
-      barcode           TEXT NOT NULL,
-      product_name      TEXT,
-      calories_per_100g REAL NOT NULL DEFAULT 0,
-      salt_per_100g     REAL NOT NULL DEFAULT 0,
-      protein_per_100g  REAL NOT NULL DEFAULT 0,
-      carbs_per_100g    REAL NOT NULL DEFAULT 0,
-      fat_per_100g      REAL NOT NULL DEFAULT 0,
-      created_at        TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS meals (

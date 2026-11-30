@@ -60,6 +60,33 @@ async function lookupLive(barcode) {
   };
 }
 
+// Text search for the ingredient picker. Returns [{ barcode, name, brand }].
+// Nutrition values are fetched by barcode when a hit is selected.
+async function searchProducts(query, limit = 10) {
+  if (OFF_MODE !== 'live') {
+    const q = query.toLowerCase();
+    return stubData
+      .filter((i) => i.name.toLowerCase().includes(q))
+      .slice(0, limit)
+      .map((i) => ({ barcode: i.barcode, name: i.name, brand: null }));
+  }
+  const url = new URL('https://search.openfoodfacts.org/search');
+  url.searchParams.set('q', query);
+  url.searchParams.set('page_size', String(limit));
+  url.searchParams.set('langs', 'de,en');
+  url.searchParams.set('fields', 'code,product_name,brands');
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`Open Food Facts antwortete mit HTTP ${res.status}`);
+  const data = await res.json();
+  return (data.hits || [])
+    .filter((h) => h.code && h.product_name)
+    .map((h) => ({
+      barcode: h.code,
+      name: h.product_name,
+      brand: Array.isArray(h.brands) ? h.brands.filter((b) => !b.includes(':')).join(', ') || null : null,
+    }));
+}
+
 // Falls back to sodium (salt = sodium * 2.5) if no salt value is published.
 function saltFrom(nutriments) {
   if (nutriments['salt_100g'] != null) return nutriments['salt_100g'];
@@ -189,4 +216,4 @@ function newSaltedUuid() {
   return [hash.slice(0, 8), hash.slice(8, 12), `4${hash.slice(13, 16)}`, hash.slice(16, 20), hash.slice(20, 32)].join('-');
 }
 
-module.exports = { lookupBarcode, login, getPublicConfig, clearConfig, OFF_MODE };
+module.exports = { lookupBarcode, searchProducts, login, getPublicConfig, clearConfig, OFF_MODE };

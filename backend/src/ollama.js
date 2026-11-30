@@ -5,13 +5,18 @@ const db = require('./db');
 const DEFAULT_OLLAMA_URL = process.env.OLLAMA_URL || 'http://stefans-pc:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.1';
 
+const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS) || 120000;
+
 const SYSTEM_PROMPT = `Du extrahierst aus der Beschreibung einer Mahlzeit die einzelnen Zutaten.
 Antworte ausschließlich mit JSON der Form {"items":[{"name":"...","quantity_g":123}]}.
 Regeln:
 - "name" ist der deutsche Name der Zutat im Singular/üblicher Form, inkl. relevanter Eigenschaften wie Fettgehalt (z.B. "Milch 3,5%", "Haferflocken").
 - "quantity_g" ist die Menge in Gramm als Zahl. Rechne Milliliter (Dichte ~1 g/ml), Esslöffel (15 g), Teelöffel (5 g), Scheiben, Stücke etc. sinnvoll in Gramm um.
 - Fettgehalt, Sorte o.Ä. gehört in den Namen, nicht als eigene Zutat.
-- Wird eine Zutat aus der Liste bekannter Zutaten gemeint, verwende exakt deren Schreibweise.`;
+- Wird eine Zutat aus der Liste bekannter Zutaten gemeint, verwende exakt deren Schreibweise.
+- Zubereitete Speisen aus einfachen Zutaten zerlegst du in diese Zutaten, z.B. "Spiegelei" -> {"name":"Ei","quantity_g":60} und {"name":"Butter","quantity_g":5}; "Rührei aus 2 Eiern" -> 2 Eier (120 g) und Butter (5 g). Ein Ei wiegt ca. 60 g.
+- Nennt der Nutzer die Zutaten schon einzeln (z.B. "1 Ei und 5g Butter"), übernimm sie unverändert und füge nichts hinzu.
+- Zubereitungsarten (gekocht, gebraten, roh) sind keine Zutaten und gehören nicht in den Namen.`;
 
 // The URL is maintained in the app's config menu; falls back to the default.
 function getOllamaUrl() {
@@ -48,12 +53,46 @@ async function extractIngredients(text, knownNames = []) {
         { role: 'user', content: text },
       ],
     }),
+    signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Ollama antwortete mit HTTP ${res.status}`);
   }
   const data = await res.json();
   return parseItems(data?.message?.content);
+}
+
+// Translates a list of short texts (ingredient names). Never throws: on any
+// failure the originals are returned so the search still works untranslated.
+async function translate(texts, from, to) {
+  if (!texts.length) return texts;
+  try {
+    const res = await fetch(`${getOllamaUrl()}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        stream: false,
+        format: 'json',
+        options: { temperature: 0 },
+        messages: [
+          {
+            role: 'system',
+            content: `Übersetze Lebensmittelbezeichnungen von ${from} nach ${to}. Antworte ausschließlich mit JSON der Form {"translations":["..."]} mit genau so vielen Einträgen wie die Eingabe, in derselben Reihenfolge.`,
+          },
+          { role: 'user', content: JSON.stringify(texts) },
+        ],
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) return texts;
+    const data = await res.json();
+    const out = JSON.parse(data?.message?.content).translations;
+    if (!Array.isArray(out) || out.length !== texts.length) return texts;
+    return out.map((t, i) => (typeof t === 'string' && t.trim() ? t.trim() : texts[i]));
+  } catch {
+    return texts;
+  }
 }
 
 function parseItems(content) {
@@ -79,4 +118,4 @@ function parseItems(content) {
   return items;
 }
 
-module.exports = { extractIngredients, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };
+module.exports = { extractIngredients, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

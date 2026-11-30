@@ -3,6 +3,7 @@ import { Alert, Box, Button, CircularProgress, Stack, TextField } from '@mui/mat
 import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
 import type { Ingredient, Meal, ParsedItem } from '../types';
 import BarcodeScanDialog from './BarcodeScanDialog';
+import IngredientPickerDialog from './IngredientPickerDialog';
 
 interface Pending {
   text: string;
@@ -15,18 +16,20 @@ interface Props {
 }
 
 // Free-text meal entry: the LLM splits the text into ingredients; each
-// ingredient without a stored barcode decision is scanned once, then the meal
-// is saved.
+// ingredient not yet in our own DB is picked once (Open Food Facts, barcode,
+// USDA or manual values), then the meal is saved.
 export default function MealInput({ date, onSaved }: Props) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const reset = () => {
     setPending(null);
     setScanError(null);
+    setScanning(false);
   };
 
   // Saves the meal if every ingredient is resolved; otherwise waits for scans.
@@ -70,18 +73,25 @@ export default function MealInput({ date, onSaved }: Props) {
   const unresolvedIndex = pending ? pending.items.findIndex((i) => !i.ingredient) : -1;
   const current = pending && unresolvedIndex >= 0 ? pending.items[unresolvedIndex] : null;
 
+  // Remembers the chosen ingredient for every occurrence of this name in the meal.
+  const resolved = async (ingredient: Ingredient) => {
+    if (!pending || !current) return;
+    const items = pending.items.map((i) =>
+      i.name.toLowerCase() === current.name.toLowerCase() ? { ...i, ingredient } : i
+    );
+    setScanning(false);
+    setScanError(null);
+    await proceed({ ...pending, items });
+  };
+
   const handleBarcode = async (barcode: string) => {
-    if (!pending || !current || busy) return;
+    if (!current || busy) return;
     setBusy(true);
     setScanError(null);
     try {
       const ingredient = await ingredientsApi.resolve(current.name, barcode);
       setBusy(false);
-      // the same ingredient may appear several times in one meal
-      const items = pending.items.map((i) =>
-        i.name.toLowerCase() === current.name.toLowerCase() ? { ...i, ingredient } : i
-      );
-      await proceed({ ...pending, items });
+      await resolved(ingredient);
     } catch (err) {
       setBusy(false);
       setScanError(errorMessage(err, 'Barcode konnte nicht aufgelöst werden.'));
@@ -112,7 +122,16 @@ export default function MealInput({ date, onSaved }: Props) {
           Eintragen
         </Button>
       </Stack>
-      {current && (
+      {current && !scanning && (
+        <IngredientPickerDialog
+          key={current.name}
+          ingredientName={current.name}
+          onResolved={resolved}
+          onScan={() => setScanning(true)}
+          onClose={reset}
+        />
+      )}
+      {current && scanning && (
         <BarcodeScanDialog
           key={current.name}
           open
@@ -120,7 +139,7 @@ export default function MealInput({ date, onSaved }: Props) {
           busy={busy}
           error={scanError}
           onDetected={handleBarcode}
-          onClose={reset}
+          onClose={() => setScanning(false)}
         />
       )}
     </Box>

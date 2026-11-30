@@ -12,6 +12,7 @@
 #
 #  3. Deployen (nur beim ersten Mal und bei Änderungen an dieser Datei;
 #     neue App-Versionen rollt Shepherd automatisch aus):
+#       set -a; . ~/secrets/calories.env; set +a   # enthält USDA_API_KEY=... (optional)
 #       docker stack deploy --with-registry-auth -c docker-compose.yml calories
 #
 #  Erreichbar unter:
@@ -30,6 +31,7 @@ services:
       DB_PATH: /data/calories.db
       OFF_MODE: ${OFF_MODE:-live}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      USDA_API_KEY: ${USDA_API_KEY:-}
     volumes:
       - sqlite-data:/data
     networks:

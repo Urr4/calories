@@ -1,8 +1,35 @@
 export interface Ingredient {
   id: string;
   name: string;
-  barcode: string;
+  barcode: string | null;
+  source: 'openfoodfacts' | 'usda' | 'manual';
   productName: string | null;
+  caloriesPer100g: number;
+  saltPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+}
+
+export interface OffCandidate {
+  barcode: string;
+  name: string;
+  brand: string | null;
+}
+
+export interface UsdaCandidate {
+  source: 'usda';
+  sourceId: string;
+  name: string;
+  originalName: string;
+  caloriesPer100g: number;
+  saltPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+}
+
+export interface NutrientsPer100g {
   caloriesPer100g: number;
   saltPer100g: number;
   proteinPer100g: number;
