@@ -24,6 +24,51 @@ function toApi(row) {
 
 const NUTRIENT_FIELDS = ['caloriesPer100g', 'saltPer100g', 'proteinPer100g', 'carbsPer100g', 'fatPer100g'];
 
+// All stored ingredients, optionally filtered by name (?q=).
+router.get('/', (req, res) => {
+  const q = nameKey(String(req.query.q ?? ''));
+  const rows = db.all('SELECT * FROM ingredients ORDER BY name COLLATE NOCASE');
+  res.json(rows.filter((r) => r.name_key.includes(q)).map(toApi));
+});
+
+function readNutrients(body) {
+  const v = {};
+  for (const f of NUTRIENT_FIELDS) {
+    const n = Number(body[f]);
+    if (body[f] === '' || body[f] == null || !Number.isFinite(n) || n < 0 || n > 10000) {
+      return { error: `${f} muss eine Zahl >= 0 sein` };
+    }
+    v[f] = n;
+  }
+  return { values: v };
+}
+
+// Corrects a stored ingredient (name and/or nutrition per 100 g). Meals that
+// were already saved keep the values they were computed with.
+router.put('/:id', (req, res) => {
+  const existing = db.get('SELECT * FROM ingredients WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Zutat nicht gefunden' });
+  const name = String(req.body.name ?? '').trim();
+  if (!name) return res.status(400).json({ error: 'name erforderlich' });
+  const { values, error } = readNutrients(req.body);
+  if (error) return res.status(400).json({ error });
+  const key = nameKey(name);
+  const clash = db.get('SELECT id FROM ingredients WHERE name_key = ? AND id <> ?', [key, existing.id]);
+  if (clash) return res.status(409).json({ error: `Es gibt bereits eine Zutat „${name}“.` });
+  db.run(
+    `UPDATE ingredients SET name = ?, name_key = ?, calories_per_100g = ?, salt_per_100g = ?,
+       protein_per_100g = ?, carbs_per_100g = ?, fat_per_100g = ? WHERE id = ?`,
+    [name, key, values.caloriesPer100g, values.saltPer100g, values.proteinPer100g,
+      values.carbsPer100g, values.fatPer100g, existing.id]
+  );
+  res.json(toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [existing.id])));
+});
+
+router.delete('/:id', (req, res) => {
+  db.run('DELETE FROM ingredients WHERE id = ?', [req.params.id]);
+  res.status(204).end();
+});
+
 // Search for candidates outside our own DB: ?source=off (Open Food Facts) or
 // ?source=usda (generic foods, translated to German via Ollama).
 router.get('/search', async (req, res) => {
@@ -76,13 +121,9 @@ router.post('/', async (req, res) => {
   const source = req.body.source;
   if (source === 'usda' || source === 'manual') {
     const v = { source, sourceId: req.body.sourceId, productName: req.body.productName };
-    for (const f of NUTRIENT_FIELDS) {
-      const n = Number(req.body[f]);
-      if (!Number.isFinite(n) || n < 0 || n > 10000) {
-        return res.status(400).json({ error: `${f} muss eine Zahl >= 0 sein` });
-      }
-      v[f] = n;
-    }
+    const parsed = readNutrients(req.body);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    Object.assign(v, parsed.values);
     return res.status(201).json(upsert(name, v));
   }
 

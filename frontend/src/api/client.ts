@@ -22,6 +22,10 @@ export const mealsApi = {
 };
 
 export const ingredientsApi = {
+  list: (q = '') => api.get<Ingredient[]>('/ingredients', { params: { q } }).then((r) => r.data),
+  update: (id: string, data: NutrientsPer100g & { name: string }) =>
+    api.put<Ingredient>(`/ingredients/${id}`, data).then((r) => r.data),
+  remove: (id: string) => api.delete(`/ingredients/${id}`),
   // Stores the decision that `name` is the product with this barcode.
   resolve: (name: string, barcode: string) =>
     api.post<Ingredient>('/ingredients', { name, barcode }).then((r) => r.data),
