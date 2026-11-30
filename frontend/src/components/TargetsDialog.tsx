@@ -24,6 +24,7 @@ const FIELDS: { key: keyof Targets; label: string }[] = [
   { key: 'saltG', label: 'Salz (g)' },
   { key: 'fatG', label: 'Fett (g)' },
   { key: 'proteinG', label: 'Eiweiß (g)' },
+  { key: 'carbsG', label: 'Kohlenhydrate (g)' },
 ];
 
 export default function TargetsDialog({ open, targets, onClose, onSaved }: Props) {
@@ -85,5 +86,6 @@ function toStrings(t: Targets): Record<keyof Targets, string> {
     saltG: String(t.saltG),
     fatG: String(t.fatG),
     proteinG: String(t.proteinG),
+    carbsG: String(t.carbsG),
   };
 }

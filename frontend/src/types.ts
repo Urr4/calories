@@ -80,4 +80,5 @@ export interface Targets {
   saltG: number;
   proteinG: number;
   fatG: number;
+  carbsG: number;
 }

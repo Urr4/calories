@@ -3,8 +3,8 @@ const db = require('../db');
 
 const router = express.Router();
 
-const DEFAULTS = { calories: 2000, saltG: 6, proteinG: 80, fatG: 70 };
-const KEYS = { calories: 'calories', saltG: 'salt_g', proteinG: 'protein_g', fatG: 'fat_g' };
+const DEFAULTS = { calories: 2000, saltG: 6, proteinG: 80, fatG: 70, carbsG: 250 };
+const KEYS = { calories: 'calories', saltG: 'salt_g', proteinG: 'protein_g', fatG: 'fat_g', carbsG: 'carbs_g' };
 
 function readTargets() {
   const stored = new Map(db.all('SELECT key, value FROM settings').map((r) => [r.key, r.value]));

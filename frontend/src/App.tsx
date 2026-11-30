@@ -28,7 +28,7 @@ import TargetsDialog from './components/TargetsDialog';
 import OffConfigDialog from './components/OffConfigDialog';
 import OllamaConfigDialog from './components/OllamaConfigDialog';
 
-const DEFAULT_TARGETS: Targets = { calories: 2000, saltG: 6, proteinG: 80, fatG: 70 };
+const DEFAULT_TARGETS: Targets = { calories: 2000, saltG: 6, proteinG: 80, fatG: 70, carbsG: 250 };
 
 export default function App() {
   const [tab, setTab] = useState<'day' | 'period' | 'ingredients'>('day');
