@@ -2,8 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   Card,
+  Button,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   List,
   ListItem,
@@ -14,9 +19,9 @@ import {
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { mealsApi } from '../api/client';
+import { errorMessage, mealsApi } from '../api/client';
 import { addDays, formatDate } from '../dates';
-import type { Meal, Targets } from '../types';
+import type { Meal, MealItem, Targets } from '../types';
 import BulletGraph from '../components/BulletGraph';
 import MealInput from '../components/MealInput';
 import { nutrientLine, sumNutrients } from '../nutrients';
@@ -29,6 +34,9 @@ interface Props {
 
 export default function DayPage({ date, onDateChange, targets }: Props) {
   const [meals, setMeals] = useState<Meal[]>([]);
+  const [editing, setEditing] = useState<{ mealId: string; item: MealItem } | null>(null);
+  const [editQty, setEditQty] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     mealsApi.list(date).then(setMeals);
@@ -41,6 +49,36 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
   const remove = async (id: string) => {
     await mealsApi.remove(id);
     load();
+  };
+
+  const openEdit = (mealId: string, item: MealItem) => {
+    setEditing({ mealId, item });
+    setEditQty(String(Math.round(item.quantityG * 10) / 10));
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const q = Number(editQty.replace(',', '.'));
+    if (!(q > 0)) return setEditError('Bitte eine Menge größer als 0 eingeben.');
+    try {
+      await mealsApi.updateItem(editing.mealId, editing.item.id, q);
+      setEditing(null);
+      load();
+    } catch (err) {
+      setEditError(errorMessage(err, 'Speichern fehlgeschlagen.'));
+    }
+  };
+
+  const removeItem = async () => {
+    if (!editing) return;
+    try {
+      await mealsApi.removeItem(editing.mealId, editing.item.id);
+      setEditing(null);
+      load();
+    } catch (err) {
+      setEditError(errorMessage(err, 'Löschen fehlgeschlagen.'));
+    }
   };
 
   return (
@@ -109,6 +147,7 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
                         size="small"
                         color="primary"
                         variant="outlined"
+                        onClick={() => openEdit(m.id, i)}
                         label={`${Math.round(i.quantityG)} g ${i.name} · ${Math.round(i.calories)} kcal`}
                       />
                     ))}
@@ -120,6 +159,28 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
           </ListItem>
         ))}
       </List>
+      <Dialog open={!!editing} onClose={() => setEditing(null)} fullWidth maxWidth="xs">
+        <DialogTitle>{editing?.item.name}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            fullWidth
+            label="Menge (g)"
+            value={editQty}
+            onChange={(e) => setEditQty(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && saveEdit()}
+            error={!!editError}
+            helperText={editError ?? 'Nährwerte werden entsprechend angepasst.'}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button color="error" onClick={removeItem} sx={{ mr: 'auto' }}>Zutat entfernen</Button>
+          <Button onClick={() => setEditing(null)}>Abbrechen</Button>
+          <Button variant="contained" onClick={saveEdit}>Speichern</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

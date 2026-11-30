@@ -120,6 +120,47 @@ router.get('/', (req, res) => {
   );
 });
 
+// Recomputes the meal totals from its items; removes the meal if no item is left.
+function refreshMeal(mealId) {
+  const items = db.all('SELECT * FROM meal_items WHERE meal_id = ?', [mealId]);
+  if (!items.length) {
+    db.run('DELETE FROM meals WHERE id = ?', [mealId]);
+    return null;
+  }
+  const sums = NUTRIENTS.map((k) => items.reduce((sum, i) => sum + i[k], 0));
+  db.run(
+    'UPDATE meals SET calories = ?, salt_g = ?, protein_g = ?, carbs_g = ?, fat_g = ? WHERE id = ?',
+    [...sums, mealId]
+  );
+  return mealToApi(db.get('SELECT * FROM meals WHERE id = ?', [mealId]), items);
+}
+
+// Changes the quantity of one item; its nutrition is scaled proportionally.
+router.put('/:id/items/:itemId', (req, res) => {
+  const item = db.get('SELECT * FROM meal_items WHERE id = ? AND meal_id = ?', [req.params.itemId, req.params.id]);
+  const q = Number(req.body?.quantityG);
+  if (!item) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+  if (!(q > 0)) return res.status(400).json({ error: 'Menge muss größer als 0 sein' });
+  const f = item.quantity_g > 0 ? q / item.quantity_g : 0;
+  const ing = item.quantity_g > 0 ? null : db.get('SELECT * FROM ingredients WHERE id = ?', [item.ingredient_id]);
+  const scaled = (k, per100) => (ing ? ing[per100] * (q / 100) : item[k] * f);
+  db.run(
+    `UPDATE meal_items SET quantity_g = ?, calories = ?, salt_g = ?, protein_g = ?, carbs_g = ?, fat_g = ? WHERE id = ?`,
+    [q, scaled('calories', 'calories_per_100g'), scaled('salt_g', 'salt_per_100g'),
+      scaled('protein_g', 'protein_per_100g'), scaled('carbs_g', 'carbs_per_100g'),
+      scaled('fat_g', 'fat_per_100g'), item.id]
+  );
+  res.json(refreshMeal(req.params.id));
+});
+
+// Removes one item; the meal disappears with its last item (204 then).
+router.delete('/:id/items/:itemId', (req, res) => {
+  db.run('DELETE FROM meal_items WHERE id = ? AND meal_id = ?', [req.params.itemId, req.params.id]);
+  const meal = refreshMeal(req.params.id);
+  if (!meal) return res.status(204).end();
+  res.json(meal);
+});
+
 router.delete('/:id', (req, res) => {
   db.run('DELETE FROM meal_items WHERE meal_id = ?', [req.params.id]);
   db.run('DELETE FROM meals WHERE id = ?', [req.params.id]);
