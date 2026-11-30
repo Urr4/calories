@@ -41,6 +41,39 @@ function setOllamaUrl(url) {
   );
 }
 
+// Calls Ollama's chat endpoint and turns every failure into a message that
+// says what went wrong (and logs details with timing) instead of a bare
+// "operation aborted".
+async function chat(label, payload, timeoutMs) {
+  const url = `${getOllamaUrl()}/api/chat`;
+  const started = Date.now();
+  const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: OLLAMA_MODEL, stream: false, format: 'json', keep_alive: KEEP_ALIVE, options: { temperature: 0 }, ...payload }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    const timedOut = err.name === 'TimeoutError' || err.name === 'AbortError';
+    const reason = timedOut
+      ? `keine Antwort innerhalb von ${Math.round(timeoutMs / 1000)}s (Modell wird noch geladen oder die GPU ist ausgelastet)`
+      : `nicht erreichbar (${err.code || err.message})`;
+    console.error(`[ollama] ${label} failed after ${elapsed()}: ${url} model=${OLLAMA_MODEL}: ${err.name} ${err.code || ''} ${err.message}`);
+    throw new Error(`Ollama unter ${getOllamaUrl()}: ${reason}`);
+  }
+  if (!res.ok) {
+    const body = (await res.text().catch(() => '')).slice(0, 300);
+    console.error(`[ollama] ${label} HTTP ${res.status} after ${elapsed()}: model=${OLLAMA_MODEL}: ${body}`);
+    throw new Error(`Ollama antwortete mit HTTP ${res.status}${body ? `: ${body}` : ''}`);
+  }
+  const data = await res.json();
+  console.log(`[ollama] ${label} ok in ${elapsed()} (model=${OLLAMA_MODEL})`);
+  return data?.message?.content;
+}
+
 // Asks the LLM for the ingredients (name + grams) contained in a free-text
 // meal description. knownNames are passed along so the model reuses existing
 // spellings and already-decided ingredients don't need to be scanned again.
@@ -49,27 +82,18 @@ async function extractIngredients(text, knownNames = []) {
     ? `\n\nBekannte Zutaten: ${knownNames.join('; ')}`
     : '';
 
-  const res = await fetch(`${getOllamaUrl()}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: OLLAMA_MODEL,
-      stream: false,
-      format: 'json',
-      keep_alive: KEEP_ALIVE,
-      options: { temperature: 0 },
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT + known },
-        { role: 'user', content: text },
-      ],
-    }),
-    signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-  });
-  if (!res.ok) {
-    throw new Error(`Ollama antwortete mit HTTP ${res.status}`);
+  const content = await chat('extract', {
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT + known },
+      { role: 'user', content: text },
+    ],
+  }, OLLAMA_TIMEOUT_MS);
+  try {
+    return parseItems(content);
+  } catch (err) {
+    console.error(`[ollama] unusable answer for "${text.slice(0, 80)}": ${String(content).slice(0, 300)}`);
+    throw err;
   }
-  const data = await res.json();
-  return parseItems(data?.message?.content);
 }
 
 // Loads the model into memory ahead of time (empty prompt, no generation).
@@ -112,7 +136,8 @@ async function translate(texts, from, to) {
     const out = JSON.parse(data?.message?.content).translations;
     if (!Array.isArray(out) || out.length !== texts.length) return texts;
     return out.map((t, i) => (typeof t === 'string' && t.trim() ? t.trim() : texts[i]));
-  } catch {
+  } catch (err) {
+    console.warn(`[ollama] translate failed, using originals: ${err.code || err.message}`);
     return texts;
   }
 }

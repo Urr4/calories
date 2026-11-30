@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Stack, TextField } from '@mui/material';
+import { useEffect, useState } from 'react';
+import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Stack, TextField } from '@mui/material';
+import DeleteIcon from '@mui/icons-material/Delete';
 import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
 import type { Ingredient, Meal, ParsedItem } from '../types';
 import BarcodeScanDialog from './BarcodeScanDialog';
@@ -8,6 +9,11 @@ import IngredientPickerDialog from './IngredientPickerDialog';
 interface Pending {
   text: string;
   items: ParsedItem[];
+}
+
+interface Row {
+  name: string;
+  quantity: string;
 }
 
 interface Props {
@@ -25,6 +31,14 @@ export default function MealInput({ date, onSaved }: Props) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [rows, setRows] = useState<Row[]>([{ name: '', quantity: '' }]);
+  const [known, setKnown] = useState<Ingredient[]>([]);
+
+  // Stored ingredients, offered as suggestions in manual mode.
+  useEffect(() => {
+    if (manual) ingredientsApi.list().then(setKnown).catch(() => {});
+  }, [manual]);
 
   const reset = () => {
     setPending(null);
@@ -70,6 +84,28 @@ export default function MealInput({ date, onSaved }: Props) {
     }
   };
 
+  const qty = (r: Row) => Number(r.quantity.replace(',', '.'));
+  const rowValid = (r: Row) => r.name.trim() !== '' && qty(r) > 0;
+  const manualReady = rows.some(rowValid) && rows.every((r) => rowValid(r) || (!r.name.trim() && !r.quantity.trim()));
+
+  // Names that are not stored yet end up in the same picker as parsed meals.
+  const submitManual = async () => {
+    if (!manualReady || busy) return;
+    const filled = rows.filter(rowValid);
+    const byName = new Map(known.map((k) => [k.name.toLowerCase(), k]));
+    const items: ParsedItem[] = filled.map((r) => {
+      const ing = byName.get(r.name.trim().toLowerCase()) ?? null;
+      return { name: ing ? ing.name : r.name.trim(), quantityG: qty(r), ingredient: ing };
+    });
+    const text = filled.map((r) => `${qty(r)} g ${r.name.trim()}`).join(', ');
+    await proceed({ text, items });
+    setRows([{ name: '', quantity: '' }]);
+    ingredientsApi.list().then(setKnown).catch(() => {});
+  };
+
+  const setRow = (i: number, patch: Partial<Row>) =>
+    setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
   const unresolvedIndex = pending ? pending.items.findIndex((i) => !i.ingredient) : -1;
   const current = pending && unresolvedIndex >= 0 ? pending.items[unresolvedIndex] : null;
 
@@ -102,25 +138,76 @@ export default function MealInput({ date, onSaved }: Props) {
     <Box sx={{ p: 2 }}>
       <Stack spacing={1.5}>
         {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
-        <TextField
-          label="Was hast du gegessen?"
-          placeholder="z.B. 50g Haferflocken mit 100ml 3.5% Milch"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={() => void mealsApi.warmup()}
-          multiline
-          minRows={2}
-          fullWidth
-          disabled={busy || !!pending}
-        />
-        <Button
-          variant="contained"
-          size="large"
-          onClick={submit}
-          disabled={busy || !!pending || !text.trim()}
-          startIcon={busy && !pending ? <CircularProgress size={18} color="inherit" /> : undefined}
-        >
-          Eintragen
+        {manual ? (
+          <>
+            {rows.map((r, i) => (
+              <Box key={i} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                <Autocomplete
+                  freeSolo
+                  fullWidth
+                  size="small"
+                  options={known.map((k) => k.name)}
+                  inputValue={r.name}
+                  onInputChange={(_, v) => setRow(i, { name: v })}
+                  disabled={busy || !!pending}
+                  renderInput={(params) => <TextField {...params} label="Zutat" />}
+                />
+                <TextField
+                  size="small"
+                  label="Menge (g)"
+                  value={r.quantity}
+                  onChange={(e) => setRow(i, { quantity: e.target.value })}
+                  slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                  sx={{ width: 110, flexShrink: 0 }}
+                  disabled={busy || !!pending}
+                />
+                <IconButton
+                  aria-label="Zeile entfernen"
+                  disabled={rows.length === 1 || busy || !!pending}
+                  onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                >
+                  <DeleteIcon />
+                </IconButton>
+              </Box>
+            ))}
+            <Button onClick={() => setRows([...rows, { name: '', quantity: '' }])} disabled={busy || !!pending}>
+              Weitere Zutat
+            </Button>
+            <Button
+              variant="contained"
+              size="large"
+              onClick={submitManual}
+              disabled={busy || !!pending || !manualReady}
+            >
+              Eintragen
+            </Button>
+          </>
+        ) : (
+          <>
+            <TextField
+              label="Was hast du gegessen?"
+              placeholder="z.B. 50g Haferflocken mit 100ml 3.5% Milch"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onFocus={() => void mealsApi.warmup()}
+              multiline
+              minRows={2}
+              fullWidth
+              disabled={busy || !!pending}
+            />
+            <Button
+              variant="contained"
+              size="large"
+              onClick={submit}
+              disabled={busy || !!pending || !text.trim()}
+              startIcon={busy && !pending ? <CircularProgress size={18} color="inherit" /> : undefined}
+            >
+              Eintragen
+            </Button>
+          </>
+        )}
+        <Button size="small" onClick={() => setManual(!manual)} disabled={busy || !!pending}>
+          {manual ? 'Freitext eintragen' : 'Manuell eintragen'}
         </Button>
       </Stack>
       {current && !scanning && (
