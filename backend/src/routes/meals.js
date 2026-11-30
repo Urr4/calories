@@ -120,6 +120,28 @@ router.get('/', (req, res) => {
   );
 });
 
+// Copies a meal (with its stored item values) to another day.
+router.post('/:id/copy', (req, res) => {
+  const date = String(req.body?.date ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'date erforderlich' });
+  const meal = db.get('SELECT * FROM meals WHERE id = ?', [req.params.id]);
+  if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
+  const newId = db.newId();
+  db.run(
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k])]
+  );
+  for (const i of db.all('SELECT * FROM meal_items WHERE meal_id = ?', [meal.id])) {
+    db.run(
+      `INSERT INTO meal_items (id, meal_id, ingredient_id, name, quantity_g, calories, salt_g,
+         protein_g, carbs_g, fat_g) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [db.newId(), newId, i.ingredient_id, i.name, i.quantity_g, i.calories, i.salt_g, i.protein_g, i.carbs_g, i.fat_g]
+    );
+  }
+  res.status(201).json(mealToApi(db.get('SELECT * FROM meals WHERE id = ?', [newId]), db.all('SELECT * FROM meal_items WHERE meal_id = ?', [newId])));
+});
+
 // Recomputes the meal totals from its items; removes the meal if no item is left.
 function refreshMeal(mealId) {
   const items = db.all('SELECT * FROM meal_items WHERE meal_id = ?', [mealId]);

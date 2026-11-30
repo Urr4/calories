@@ -6,6 +6,8 @@ import {
   CardContent,
   Chip,
   Dialog,
+  Snackbar,
+  Alert,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -18,9 +20,10 @@ import {
 } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { errorMessage, mealsApi } from '../api/client';
-import { addDays, formatDate } from '../dates';
+import { addDays, formatDate, toDateString } from '../dates';
 import type { Meal, MealItem, Targets } from '../types';
 import BulletGraph from '../components/BulletGraph';
 import MealInput from '../components/MealInput';
@@ -36,6 +39,7 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
   const [meals, setMeals] = useState<Meal[]>([]);
   const [editing, setEditing] = useState<{ mealId: string; item: MealItem } | null>(null);
   const [editQty, setEditQty] = useState('');
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -49,6 +53,17 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
   const remove = async (id: string) => {
     await mealsApi.remove(id);
     load();
+  };
+
+  const today = toDateString(new Date());
+
+  const copyToToday = async (m: Meal) => {
+    try {
+      await mealsApi.copy(m.id, today);
+      setCopied({ text: `„${m.text}“ nach heute kopiert.`, ok: true });
+    } catch (err) {
+      setCopied({ text: errorMessage(err, 'Kopieren fehlgeschlagen.'), ok: false });
+    }
   };
 
   const openEdit = (mealId: string, item: MealItem) => {
@@ -153,12 +168,24 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
                     ))}
                   </Box>
                   {nutrientLine(m)}
+                  {date !== today && (
+                    <Box sx={{ mt: 0.5 }}>
+                      <Button size="small" startIcon={<ContentCopyIcon />} onClick={() => copyToToday(m)}>
+                        Nach heute kopieren
+                      </Button>
+                    </Box>
+                  )}
                 </>
               }
             />
           </ListItem>
         ))}
       </List>
+      <Snackbar open={!!copied} autoHideDuration={4000} onClose={() => setCopied(null)}>
+        <Alert severity={copied?.ok === false ? 'error' : 'success'} variant="filled" onClose={() => setCopied(null)} sx={{ width: '100%' }}>
+          {copied?.text}
+        </Alert>
+      </Snackbar>
       <Dialog open={!!editing} onClose={() => setEditing(null)} fullWidth maxWidth="xs">
         <DialogTitle>{editing?.item.name}</DialogTitle>
         <DialogContent>
