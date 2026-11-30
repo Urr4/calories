@@ -14,9 +14,15 @@ Regeln:
 - "quantity_g" ist die Menge in Gramm als Zahl. Rechne Milliliter (Dichte ~1 g/ml), Esslöffel (15 g), Teelöffel (5 g), Scheiben, Stücke etc. sinnvoll in Gramm um.
 - Fettgehalt, Sorte o.Ä. gehört in den Namen, nicht als eigene Zutat.
 - Wird eine Zutat aus der Liste bekannter Zutaten gemeint, verwende exakt deren Schreibweise.
-- Zubereitete Speisen aus einfachen Zutaten zerlegst du in diese Zutaten, z.B. "Spiegelei" -> {"name":"Ei","quantity_g":60} und {"name":"Butter","quantity_g":5}; "Rührei aus 2 Eiern" -> 2 Eier (120 g) und Butter (5 g). Ein Ei wiegt ca. 60 g.
-- Nennt der Nutzer die Zutaten schon einzeln (z.B. "1 Ei und 5g Butter"), übernimm sie unverändert und füge nichts hinzu.
-- Zubereitungsarten (gekocht, gebraten, roh) sind keine Zutaten und gehören nicht in den Namen.`;
+- WICHTIG: Jede genannte Zutat bekommt einen eigenen Eintrag, auch Fette, Öle, Gewürze und Beilagen nach "mit"/"und" (z.B. "Ghee", "Öl", "Salz"). Lass nie etwas weg.
+- Bei Stückzahlen ist quantity_g die Gesamtmenge: Ein Ei wiegt ca. 60 g, "3 Eier" sind also 180 g.
+- Nur Gerichte, die ein einzelnes Wort sind (z.B. "Spiegelei", "Rührei"), zerlegst du in ihre Zutaten: "Spiegelei" -> Ei (60 g) und Butter (5 g). Nennt der Nutzer die Zutaten selbst, übernimmst du genau seine Angaben und fügst nichts hinzu.
+- Zubereitungsarten (gekocht, gebraten, roh) sind keine Zutaten und gehören nicht in den Namen.
+
+Beispiele:
+"3 Eier mit 1 TL Ghee" -> {"items":[{"name":"Ei","quantity_g":180},{"name":"Ghee","quantity_g":5}]}
+"Spiegelei" -> {"items":[{"name":"Ei","quantity_g":60},{"name":"Butter","quantity_g":5}]}
+"2 Scheiben Brot mit Butter und Käse" -> {"items":[{"name":"Brot","quantity_g":60},{"name":"Butter","quantity_g":10},{"name":"Käse","quantity_g":30}]}`;
 
 // The URL is maintained in the app's config menu; falls back to the default.
 function getOllamaUrl() {
