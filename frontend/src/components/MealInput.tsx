@@ -37,6 +37,8 @@ export default function MealInput({ date, onSaved }: Props) {
   const [savedInfo, setSavedInfo] = useState<string | null>(null);
   // Blocks re-entry while a meal is being parsed or saved (double taps, repeated events).
   const inFlight = useRef(false);
+  // Latest pending meal, so late/duplicate callbacks (e.g. a scanner firing twice) can't act on a stale one.
+  const pendingRef = useRef<Pending | null>(null);
 
   // Stored ingredients, offered as suggestions in manual mode.
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function MealInput({ date, onSaved }: Props) {
   }, [manual]);
 
   const reset = () => {
+    pendingRef.current = null;
     setPending(null);
     setScanError(null);
     setScanning(false);
@@ -52,6 +55,7 @@ export default function MealInput({ date, onSaved }: Props) {
   // Saves the meal if every ingredient is resolved; otherwise waits for scans.
   const proceed = async (p: Pending) => {
     if (p.items.some((i) => !i.ingredient)) {
+      pendingRef.current = p;
       setPending(p);
       return;
     }
@@ -121,24 +125,30 @@ export default function MealInput({ date, onSaved }: Props) {
 
   // Remembers the chosen ingredient for every occurrence of this name in the meal.
   const resolved = async (ingredient: Ingredient) => {
-    if (!pending || !current) return;
-    const items = pending.items.map((i) =>
-      i.name.toLowerCase() === current.name.toLowerCase() ? { ...i, ingredient } : i
+    const p = pendingRef.current;
+    const cur = p?.items.find((i) => !i.ingredient);
+    if (!p || !cur) return;
+    const items = p.items.map((i) =>
+      i.name.toLowerCase() === cur.name.toLowerCase() ? { ...i, ingredient } : i
     );
     setScanning(false);
     setScanError(null);
-    await proceed({ ...pending, items });
+    await proceed({ ...p, items });
   };
 
   const handleBarcode = async (barcode: string) => {
-    if (!current || busy) return;
+    const cur = pendingRef.current?.items.find((i) => !i.ingredient);
+    if (!cur || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setScanError(null);
     try {
-      const ingredient = await ingredientsApi.resolve(current.name, barcode);
+      const ingredient = await ingredientsApi.resolve(cur.name, barcode);
+      inFlight.current = false;
       setBusy(false);
       await resolved(ingredient);
     } catch (err) {
+      inFlight.current = false;
       setBusy(false);
       setScanError(errorMessage(err, 'Barcode konnte nicht aufgelöst werden.'));
     }

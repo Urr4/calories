@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import {
   Dialog,
@@ -27,6 +27,11 @@ export default function BarcodeScanDialog({ open, onClose, ingredientName, busy,
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState('');
+  // The scanner callback is created once; always call the latest handler.
+  const onDetectedRef = useRef(onDetected);
+  onDetectedRef.current = onDetected;
+  const detectedRef = useRef(false);
+  const closedRef = useRef(false);
 
   const stopScanner = useCallback(() => {
     const scanner = scannerRef.current;
@@ -39,6 +44,22 @@ export default function BarcodeScanDialog({ open, onClose, ingredientName, busy,
         /* scanner may already be stopped */
       });
   }, []);
+
+  // The parent unmounts this dialog without running the exit transition, so the
+  // camera must be released here; otherwise it keeps scanning and re-reporting
+  // the same barcode.
+  useEffect(() => {
+    closedRef.current = false;
+    return () => {
+      closedRef.current = true;
+      stopScanner();
+    };
+  }, [stopScanner]);
+
+  // A failed lookup re-arms the scanner for another attempt.
+  useEffect(() => {
+    if (lookupError) detectedRef.current = false;
+  }, [lookupError]);
 
   // Started once the Dialog's enter transition has finished, so the
   // #barcode-scanner-view element is guaranteed to exist in the DOM
@@ -57,22 +78,23 @@ export default function BarcodeScanDialog({ open, onClose, ingredientName, busy,
     });
     scannerRef.current = scanner;
 
-    let detected = false;
+    detectedRef.current = false;
     scanner
       .start(
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 260, height: 160 } },
         (decodedText) => {
-          if (detected) return;
-          detected = true;
-          onDetected(decodedText);
-          // allow another attempt after a failed lookup
-          setTimeout(() => { detected = false; }, 3000);
+          if (detectedRef.current) return;
+          detectedRef.current = true;
+          onDetectedRef.current(decodedText);
         },
         () => {
           // per-frame decode failures are expected while searching; ignore
         }
       )
+      .then(() => {
+        if (closedRef.current) stopScanner();
+      })
       .catch((err) => {
         if (!window.isSecureContext) {
           setError(
@@ -83,7 +105,7 @@ export default function BarcodeScanDialog({ open, onClose, ingredientName, busy,
         }
         console.error('Failed to start barcode scanner', err);
       });
-  }, [onDetected]);
+  }, [stopScanner]);
 
   const handleExited = useCallback(() => {
     stopScanner();
@@ -118,7 +140,7 @@ export default function BarcodeScanDialog({ open, onClose, ingredientName, busy,
           <Button
             variant="outlined"
             disabled={busy || manual.length < 6}
-            onClick={() => onDetected(manual)}
+            onClick={() => onDetectedRef.current(manual)}
           >
             OK
           </Button>
