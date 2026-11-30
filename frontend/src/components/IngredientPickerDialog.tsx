@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   CircularProgress,
@@ -9,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   List,
+  ListItemAvatar,
   ListItemButton,
   ListItemText,
   Stack,
@@ -39,6 +41,18 @@ const FIELDS: [keyof typeof EMPTY, string][] = [
 // Shown for an ingredient that is not in our own DB yet: pick a product from
 // Open Food Facts (search or barcode), a generic food from USDA, or enter the
 // values by hand. Whatever is chosen is stored under the ingredient name.
+const fmt = (v: number | null, unit: string) => (v == null ? null : `${Math.round(v * 10) / 10} ${unit}`);
+
+function offNutrition(c: OffCandidate): string {
+  const parts = [
+    fmt(c.caloriesPer100g, 'kcal'),
+    fmt(c.proteinPer100g, 'g Eiweiß'),
+    fmt(c.fatPer100g, 'g Fett'),
+    fmt(c.carbsPer100g, 'g KH'),
+  ].filter(Boolean);
+  return parts.length ? `${parts.join(' · ')} je 100 g` : 'Keine Nährwerte hinterlegt';
+}
+
 export default function IngredientPickerDialog({ ingredientName, onResolved, onScan, onClose }: Props) {
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState(ingredientName);
@@ -136,7 +150,21 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
                 {tab === 0
                   ? (results as OffCandidate[]).map((c) => (
                       <ListItemButton key={c.barcode} onClick={() => pickOff(c)} disabled={busy}>
-                        <ListItemText primary={c.name} secondary={[c.brand, c.barcode].filter(Boolean).join(' · ')} />
+                        <ListItemAvatar>
+                          <Avatar variant="rounded" src={c.imageUrl ?? undefined} alt="" sx={{ width: 56, height: 56, mr: 1.5 }}>
+                            {c.name.charAt(0)}
+                          </Avatar>
+                        </ListItemAvatar>
+                        <ListItemText
+                          primary={c.name}
+                          secondary={
+                            <>
+                              {[c.brand, c.barcode].filter(Boolean).join(' · ')}
+                              <br />
+                              {offNutrition(c)}
+                            </>
+                          }
+                        />
                       </ListItemButton>
                     ))
                   : (results as UsdaCandidate[]).map((c) => (

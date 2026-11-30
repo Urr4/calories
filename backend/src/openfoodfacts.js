@@ -60,16 +60,70 @@ async function lookupLive(barcode) {
   };
 }
 
-// Text search for the ingredient picker. Returns [{ barcode, name, brand }].
-// Nutrition values are fetched by barcode when a hit is selected.
+// Text search for the ingredient picker. Returns
+// [{ barcode, name, brand, imageUrl, caloriesPer100g, proteinPer100g, fatPer100g,
+// carbsPer100g, saltPer100g }]. The classic search endpoint delivers nutrition
+// values and images in one call; if it is unavailable (it is rate limited) we
+// fall back to the newer search service, which only returns names.
 async function searchProducts(query, limit = 10) {
   if (OFF_MODE !== 'live') {
     const q = query.toLowerCase();
     return stubData
       .filter((i) => i.name.toLowerCase().includes(q))
       .slice(0, limit)
-      .map((i) => ({ barcode: i.barcode, name: i.name, brand: null }));
+      .map((i) => ({
+        barcode: i.barcode,
+        name: i.name,
+        brand: null,
+        imageUrl: null,
+        caloriesPer100g: i.calories_per_100g,
+        proteinPer100g: i.protein_per_100g,
+        fatPer100g: i.fat_per_100g,
+        carbsPer100g: i.carbs_per_100g,
+        saltPer100g: i.salt_per_100g,
+      }));
   }
+  try {
+    const rich = await searchRich(query, limit);
+    if (rich.length) return rich;
+  } catch (err) {
+    console.warn(`[off] detailed search failed, falling back: ${err.message}`);
+  }
+  return searchNamesOnly(query, limit);
+}
+
+async function searchRich(query, limit) {
+  const url = new URL(`${OFF_BASE_URL}/cgi/search.pl`);
+  url.searchParams.set('search_terms', query);
+  url.searchParams.set('search_simple', '1');
+  url.searchParams.set('action', 'process');
+  url.searchParams.set('json', '1');
+  url.searchParams.set('lc', 'de');
+  url.searchParams.set('page_size', String(limit));
+  url.searchParams.set('fields', 'code,product_name,generic_name,brands,image_front_small_url,nutriments');
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return (data.products || [])
+    .filter((p) => p.code && (p.product_name || p.generic_name))
+    .map((p) => {
+      const n = p.nutriments || {};
+      const has = (k) => n[k] != null;
+      return {
+        barcode: p.code,
+        name: p.product_name || p.generic_name,
+        brand: p.brands ? p.brands.split(',').map((b) => b.trim()).filter(Boolean).join(', ') : null,
+        imageUrl: p.image_front_small_url || null,
+        caloriesPer100g: has('energy-kcal_100g') ? n['energy-kcal_100g'] : null,
+        proteinPer100g: has('proteins_100g') ? n['proteins_100g'] : null,
+        fatPer100g: has('fat_100g') ? n['fat_100g'] : null,
+        carbsPer100g: has('carbohydrates_100g') ? n['carbohydrates_100g'] : null,
+        saltPer100g: has('salt_100g') || has('sodium_100g') ? saltFrom(n) : null,
+      };
+    });
+}
+
+async function searchNamesOnly(query, limit) {
   const url = new URL('https://search.openfoodfacts.org/search');
   url.searchParams.set('q', query);
   url.searchParams.set('page_size', String(limit));
@@ -84,6 +138,12 @@ async function searchProducts(query, limit = 10) {
       barcode: h.code,
       name: h.product_name,
       brand: Array.isArray(h.brands) ? h.brands.filter((b) => !b.includes(':')).join(', ') || null : null,
+      imageUrl: null,
+      caloriesPer100g: null,
+      proteinPer100g: null,
+      fatPer100g: null,
+      carbsPer100g: null,
+      saltPer100g: null,
     }));
 }
 
