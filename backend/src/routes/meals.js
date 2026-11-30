@@ -32,6 +32,12 @@ function mealToApi(meal, items) {
   };
 }
 
+// Called when the user starts typing so the model is already loaded on submit.
+router.post('/warmup', (req, res) => {
+  ollama.warmUp();
+  res.status(202).end();
+});
+
 // Runs the LLM over the free text and splits the result into ingredients we
 // already know (a barcode decision exists) and ones that still need a scan.
 router.post('/parse', async (req, res) => {

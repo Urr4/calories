@@ -3,7 +3,10 @@ const { default: fetch } = require('node-fetch');
 const db = require('./db');
 
 const DEFAULT_OLLAMA_URL = process.env.OLLAMA_URL || 'http://stefans-pc:11434';
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.1';
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:7b';
+
+// Loading the model takes ~25 s, answering <1 s: keep it in VRAM between meals.
+const KEEP_ALIVE = process.env.OLLAMA_KEEP_ALIVE || '60m';
 
 const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS) || 120000;
 
@@ -53,6 +56,7 @@ async function extractIngredients(text, knownNames = []) {
       model: OLLAMA_MODEL,
       stream: false,
       format: 'json',
+      keep_alive: KEEP_ALIVE,
       options: { temperature: 0 },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT + known },
@@ -68,6 +72,17 @@ async function extractIngredients(text, knownNames = []) {
   return parseItems(data?.message?.content);
 }
 
+// Loads the model into memory ahead of time (empty prompt, no generation).
+// Fire-and-forget: failures are irrelevant, the real request will retry.
+function warmUp() {
+  fetch(`${getOllamaUrl()}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: OLLAMA_MODEL, keep_alive: KEEP_ALIVE }),
+    signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
+  }).catch(() => {});
+}
+
 // Translates a list of short texts (ingredient names). Never throws: on any
 // failure the originals are returned so the search still works untranslated.
 async function translate(texts, from, to) {
@@ -80,6 +95,7 @@ async function translate(texts, from, to) {
         model: OLLAMA_MODEL,
         stream: false,
         format: 'json',
+        keep_alive: KEEP_ALIVE,
         options: { temperature: 0 },
         messages: [
           {
@@ -124,4 +140,4 @@ function parseItems(content) {
   return items;
 }
 
-module.exports = { extractIngredients, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };
+module.exports = { warmUp, extractIngredients, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

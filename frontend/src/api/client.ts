@@ -10,6 +10,7 @@ export function errorMessage(err: unknown, fallback: string): string {
 }
 
 export const mealsApi = {
+  warmup: () => api.post('/meals/warmup').catch(() => {}),
   parse: (text: string) =>
     api.post<{ items: ParsedItem[] }>('/meals/parse', { text }).then((r) => r.data.items),
   create: (meal: {

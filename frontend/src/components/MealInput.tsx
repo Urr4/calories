@@ -107,6 +107,7 @@ export default function MealInput({ date, onSaved }: Props) {
           placeholder="z.B. 50g Haferflocken mit 100ml 3.5% Milch"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onFocus={() => void mealsApi.warmup()}
           multiline
           minRows={2}
           fullWidth

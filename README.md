@@ -47,7 +47,10 @@ npm run dev             # http://localhost:5173, proxied /api -> localhost:3003
 Das LLM wird über Ollama angesprochen. Die URL wird in der App unter
 Einstellungen → „Ollama URL“ gepflegt (Default `http://stefans-pc:11434`,
 überschreibbar per Env `OLLAMA_URL` als Startwert); das Modell steuert
-`OLLAMA_MODEL` (Default `llama3.1`).
+`OLLAMA_MODEL` (Default `qwen2.5:7b`). Das Modell bleibt per `keep_alive`
+(Env `OLLAMA_KEEP_ALIVE`, Default `60m`) im Speicher der GPU, und die App lädt
+es vor, sobald man ins Eingabefeld tippt. Das Laden dauert ca. 25 s, die Antwort
+selbst unter 1 s.
 
 Für die USDA-Suche gibt es einen kostenlosen API-Key
 (<https://fdc.nal.usda.gov/api-key-signup.html>) in der Env `USDA_API_KEY`; ohne
