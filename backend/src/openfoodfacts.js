@@ -64,7 +64,7 @@ async function lookupLive(barcode) {
 // [{ barcode, name, brand, imageUrl, caloriesPer100g, proteinPer100g, fatPer100g,
 // carbsPer100g, saltPer100g }]. The classic search endpoint delivers nutrition
 // values and images in one call; if it is unavailable (it is rate limited) we
-// fall back to the newer search service, which only returns names.
+// fall back to the newer search service plus one product lookup per hit.
 async function searchProducts(query, limit = 10) {
   if (OFF_MODE !== 'live') {
     const q = query.toLowerCase();
@@ -132,19 +132,43 @@ async function searchNamesOnly(query, limit) {
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10000) });
   if (!res.ok) throw new Error(`Open Food Facts antwortete mit HTTP ${res.status}`);
   const data = await res.json();
-  return (data.hits || [])
-    .filter((h) => h.code && h.product_name)
-    .map((h) => ({
-      barcode: h.code,
-      name: h.product_name,
-      brand: Array.isArray(h.brands) ? h.brands.filter((b) => !b.includes(':')).join(', ') || null : null,
-      imageUrl: null,
-      caloriesPer100g: null,
-      proteinPer100g: null,
-      fatPer100g: null,
-      carbsPer100g: null,
-      saltPer100g: null,
-    }));
+  const hits = (data.hits || []).filter((h) => h.code && h.product_name);
+  // Enrich every hit with nutrition + image via the (less restricted) product endpoint.
+  return Promise.all(
+    hits.map(async (h) => {
+      const base = {
+        barcode: h.code,
+        name: h.product_name,
+        brand: Array.isArray(h.brands) ? h.brands.filter((b) => !b.includes(':')).join(', ') || null : null,
+        imageUrl: null,
+        caloriesPer100g: null,
+        proteinPer100g: null,
+        fatPer100g: null,
+        carbsPer100g: null,
+        saltPer100g: null,
+      };
+      try {
+        const u = new URL(`${OFF_BASE_URL}/api/v2/product/${encodeURIComponent(h.code)}.json`);
+        u.searchParams.set('fields', 'image_front_small_url,nutriments');
+        const r = await fetch(u, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(8000) });
+        if (!r.ok) return base;
+        const p = (await r.json()).product || {};
+        const n = p.nutriments || {};
+        const val = (k) => (n[k] != null ? n[k] : null);
+        return {
+          ...base,
+          imageUrl: p.image_front_small_url || null,
+          caloriesPer100g: val('energy-kcal_100g'),
+          proteinPer100g: val('proteins_100g'),
+          fatPer100g: val('fat_100g'),
+          carbsPer100g: val('carbohydrates_100g'),
+          saltPer100g: n['salt_100g'] != null || n['sodium_100g'] != null ? saltFrom(n) : null,
+        };
+      } catch {
+        return base;
+      }
+    })
+  );
 }
 
 // Falls back to sodium (salt = sodium * 2.5) if no salt value is published.
