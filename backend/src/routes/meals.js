@@ -59,7 +59,7 @@ router.post('/parse', async (req, res) => {
       }),
     });
   } catch (err) {
-    console.error('Meal parsing failed', err);
+    console.error(`Meal parsing failed for "${String(req.body?.text ?? '').slice(0, 80)}": ${err.message}`);
     res.status(502).json({ error: err.message || 'Analyse fehlgeschlagen' });
   }
 });
