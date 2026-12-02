@@ -87,10 +87,17 @@ export interface DayStats extends Nutrients {
   date: string;
 }
 
-export interface Targets {
+export interface TargetAmounts {
   calories: number;
   saltG: number;
   proteinG: number;
   fatG: number;
   carbsG: number;
+}
+
+// Daily amounts in three variants: lower bound, ideal and upper bound.
+export interface Targets {
+  min: TargetAmounts;
+  ideal: TargetAmounts;
+  max: TargetAmounts;
 }

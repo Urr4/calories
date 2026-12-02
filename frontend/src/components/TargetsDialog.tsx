@@ -6,11 +6,12 @@ import {
   DialogActions,
   Button,
   TextField,
-  Stack,
+  Typography,
   Alert,
+  Box,
 } from '@mui/material';
 import { errorMessage, targetsApi } from '../api/client';
-import type { Targets } from '../types';
+import type { TargetAmounts, Targets } from '../types';
 
 interface Props {
   open: boolean;
@@ -19,29 +20,53 @@ interface Props {
   onSaved: (targets: Targets) => void;
 }
 
-const FIELDS: { key: keyof Targets; label: string }[] = [
+const FIELDS: { key: keyof TargetAmounts; label: string }[] = [
   { key: 'calories', label: 'Kalorien (kcal)' },
-  { key: 'saltG', label: 'Salz (g)' },
+  { key: 'carbsG', label: 'Kohlenhydrate (g)' },
   { key: 'fatG', label: 'Fett (g)' },
   { key: 'proteinG', label: 'Eiweiß (g)' },
-  { key: 'carbsG', label: 'Kohlenhydrate (g)' },
+  { key: 'saltG', label: 'Salz (g)' },
 ];
 
+const LEVELS = [
+  { key: 'min', label: 'Min' },
+  { key: 'ideal', label: 'Ideal' },
+  { key: 'max', label: 'Max' },
+] as const;
+
+type Form = Record<(typeof LEVELS)[number]['key'], Record<keyof TargetAmounts, string>>;
+
+const toForm = (t: Targets): Form => {
+  const conv = (a: TargetAmounts) =>
+    Object.fromEntries(FIELDS.map(({ key }) => [key, String(a[key])])) as Record<keyof TargetAmounts, string>;
+  return { min: conv(t.min), ideal: conv(t.ideal), max: conv(t.max) };
+};
+
+const num = (s: string) => Number(s.replace(',', '.'));
+
 export default function TargetsDialog({ open, targets, onClose, onSaved }: Props) {
-  const [values, setValues] = useState<Record<keyof Targets, string>>(toStrings(targets));
+  const [values, setValues] = useState<Form>(toForm(targets));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
-      setValues(toStrings(targets));
+      setValues(toForm(targets));
       setError(null);
     }
   }, [open, targets]);
 
   const parsed = Object.fromEntries(
-    FIELDS.map(({ key }) => [key, Number(values[key].replace(',', '.'))])
+    LEVELS.map(({ key: level }) => [
+      level,
+      Object.fromEntries(FIELDS.map(({ key }) => [key, num(values[level][key])])),
+    ])
   ) as unknown as Targets;
-  const valid = FIELDS.every(({ key }) => parsed[key] > 0);
+
+  const rowValid = (key: keyof TargetAmounts) => {
+    const { min, ideal, max } = { min: parsed.min[key], ideal: parsed.ideal[key], max: parsed.max[key] };
+    return [min, ideal, max].every(Number.isFinite) && min >= 0 && ideal > 0 && min <= ideal && ideal <= max;
+  };
+  const valid = FIELDS.every(({ key }) => rowValid(key));
 
   const save = async () => {
     try {
@@ -53,22 +78,33 @@ export default function TargetsDialog({ open, targets, onClose, onSaved }: Props
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Tägliche Soll-Mengen</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          {error && <Alert severity="error">{error}</Alert>}
-          {FIELDS.map(({ key, label }) => (
-            <TextField
-              key={key}
-              label={label}
-              value={values[key]}
-              onChange={(e) => setValues({ ...values, [key]: e.target.value })}
-              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-              fullWidth
-            />
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Min und Max begrenzen den gewünschten Bereich, Ideal ist der Zielwert. Es muss Min ≤ Ideal ≤ Max gelten.
+        </Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1.5 }}>
+          {LEVELS.map(({ key, label }) => (
+            <Typography key={key} variant="subtitle2" sx={{ textAlign: 'center' }}>
+              {label}
+            </Typography>
           ))}
-        </Stack>
+          {FIELDS.map(({ key: field, label: fieldLabel }) =>
+            LEVELS.map(({ key: level, label }) => (
+              <TextField
+                key={`${field}-${level}`}
+                size="small"
+                label={`${label} ${fieldLabel}`}
+                value={values[level][field]}
+                onChange={(e) => setValues({ ...values, [level]: { ...values[level], [field]: e.target.value } })}
+                error={!rowValid(field)}
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+              />
+            ))
+          )}
+        </Box>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Abbrechen</Button>
@@ -78,14 +114,4 @@ export default function TargetsDialog({ open, targets, onClose, onSaved }: Props
       </DialogActions>
     </Dialog>
   );
-}
-
-function toStrings(t: Targets): Record<keyof Targets, string> {
-  return {
-    calories: String(t.calories),
-    saltG: String(t.saltG),
-    fatG: String(t.fatG),
-    proteinG: String(t.proteinG),
-    carbsG: String(t.carbsG),
-  };
 }
