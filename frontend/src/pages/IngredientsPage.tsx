@@ -30,6 +30,7 @@ type Field = (typeof FIELDS)[number][0];
 const SOURCE_LABEL: Record<Ingredient['source'], string> = {
   openfoodfacts: 'Open Food Facts',
   usda: 'USDA',
+  web: 'Online',
   manual: 'manuell',
 };
 

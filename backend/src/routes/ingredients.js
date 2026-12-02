@@ -3,6 +3,7 @@ const db = require('../db');
 const off = require('../openfoodfacts');
 const usda = require('../usda');
 const ollama = require('../ollama');
+const websearch = require('../websearch');
 const { nameKey } = require('../util');
 
 const router = express.Router();
@@ -69,17 +70,34 @@ router.delete('/:id', (req, res) => {
   res.status(204).end();
 });
 
-// Search for candidates outside our own DB: ?source=off (Open Food Facts) or
-// ?source=usda (generic foods, translated to German via Ollama).
+// Search for candidates outside our own DB: ?source=off (Open Food Facts),
+// ?source=usda (generic foods, translated to German via Ollama) or
+// ?source=web (web search, Ollama averages the nutrition found in the hits).
 router.get('/search', async (req, res) => {
   const q = String(req.query.q ?? '').trim();
   const source = String(req.query.source ?? '');
-  if (!q || !['off', 'usda'].includes(source)) {
-    return res.status(400).json({ error: 'q und source (off|usda) erforderlich' });
+  if (!q || !['off', 'usda', 'web'].includes(source)) {
+    return res.status(400).json({ error: 'q und source (off|usda|web) erforderlich' });
   }
   try {
     if (source === 'off') {
       return res.json(await off.searchProducts(q));
+    }
+    if (source === 'web') {
+      const hits = await websearch.search(`${q} Nährwerte pro 100g durchschnittlich`);
+      if (!hits.length) return res.json([]);
+      const n = await ollama.estimateNutrition(q, hits);
+      return res.json([{
+        source: 'web',
+        sourceId: hits[0].url,
+        name: q,
+        caloriesPer100g: n.calories,
+        proteinPer100g: n.protein,
+        fatPer100g: n.fat,
+        carbsPer100g: n.carbs,
+        saltPer100g: n.salt,
+        sources: hits.map(({ title, url }) => ({ title, url })),
+      }]);
     }
     const [english] = await ollama.translate([q], 'Deutsch', 'Englisch');
     const foods = await usda.searchFoods(english);
@@ -119,7 +137,7 @@ router.post('/', async (req, res) => {
   if (!name) return res.status(400).json({ error: 'name erforderlich' });
 
   const source = req.body.source;
-  if (source === 'usda' || source === 'manual') {
+  if (source === 'usda' || source === 'manual' || source === 'web') {
     const v = { source, sourceId: req.body.sourceId, productName: req.body.productName };
     const parsed = readNutrients(req.body);
     if (parsed.error) return res.status(400).json({ error: parsed.error });

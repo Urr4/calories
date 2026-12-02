@@ -11,7 +11,8 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 - **Zutaten-Zuordnung**: Reihenfolge: 1. eigene DB (bekannte Zutaten werden ohne
   Rückfrage genommen), 2. Open Food Facts (Textsuche oder Barcode-Scan),
   3. USDA FoodData Central (allgemeine Lebensmittel wie Ei oder Zwiebel, Namen
-  per Ollama übersetzt), 4. manuelle Eingabe der Nährwerte. Jede Auswahl wird
+  per Ollama übersetzt), 4. „Online suchen“ (DuckDuckGo-Websuche, Ollama bildet
+  aus den Treffern Durchschnittswerte, z. B. für „Döner“), 5. manuelle Eingabe. Jede Auswahl wird
   unter dem Zutatnamen gespeichert; bekannte Zutaten werden dem LLM mitgegeben,
   damit sie in gleicher Schreibweise wiedererkannt werden.
 - **Zubereitete Speisen**: Das LLM zerlegt z. B. „Spiegelei“ in Ei (60 g) und

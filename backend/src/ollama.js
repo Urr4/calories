@@ -142,6 +142,46 @@ async function translate(texts, from, to) {
   }
 }
 
+const NUTRITION_PROMPT = `Du bestimmst die durchschnittlichen Nährwerte je 100 g eines Lebensmittels anhand von Web-Suchergebnissen.
+Antworte ausschließlich mit JSON der Form {"calories":0,"protein":0,"fat":0,"carbs":0,"salt":0}.
+Regeln:
+- Alle Werte gelten je 100 g (kcal bzw. Gramm). Rechne Angaben je Portion oder Stück anhand der genannten Gewichte auf 100 g um.
+- Gibt es mehrere Quellen, bilde einen sinnvollen Durchschnitt und ignoriere Ausreißer.
+- "salt" ist Salz in Gramm (Natrium in g x 2,5). Fehlt die Angabe, schätze sie sinnvoll aus dem Lebensmittel.
+- Verwende nur Zahlen aus den Suchergebnissen; liefern sie keine brauchbaren Nährwerte, antworte {"error":"keine Nährwerte gefunden"}.`;
+
+// Derives average per-100g nutrition for `food` from web search hits
+// ({ title, url, snippet }).
+async function estimateNutrition(food, hits) {
+  const sources = hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.snippet}`).join('\n\n');
+  const content = await chat('nutrition', {
+    messages: [
+      { role: 'system', content: NUTRITION_PROMPT },
+      { role: 'user', content: `Lebensmittel: ${food}\n\nSuchergebnisse:\n${sources}` },
+    ],
+  }, OLLAMA_TIMEOUT_MS);
+  return parseNutrition(content);
+}
+
+function parseNutrition(content) {
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new Error('Die Antwort des Sprachmodells war kein gültiges JSON.');
+  }
+  if (parsed?.error) throw new Error('Im Netz wurden keine brauchbaren Nährwerte gefunden.');
+  const v = {};
+  for (const [key, max] of [['calories', 900], ['protein', 100], ['fat', 100], ['carbs', 100], ['salt', 100]]) {
+    const n = Number(parsed?.[key]);
+    if (!Number.isFinite(n) || n < 0 || n > max) {
+      throw new Error('Das Sprachmodell lieferte unplausible Nährwerte.');
+    }
+    v[key] = Math.round(n * 10) / 10;
+  }
+  return v;
+}
+
 function parseItems(content) {
   let parsed;
   try {
@@ -165,4 +205,4 @@ function parseItems(content) {
   return items;
 }
 
-module.exports = { warmUp, extractIngredients, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };
+module.exports = { warmUp, extractIngredients, estimateNutrition, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

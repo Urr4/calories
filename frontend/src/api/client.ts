@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type {
-  DayStats, Ingredient, Meal, NutrientsPer100g, OffCandidate, ParsedItem, Targets, UsdaCandidate,
+  DayStats, Ingredient, Meal, NutrientsPer100g, OffCandidate, ParsedItem, Targets, UsdaCandidate, WebCandidate,
 } from '../types';
 
 const api = axios.create({ baseURL: '/api' });
@@ -38,10 +38,12 @@ export const ingredientsApi = {
     api.get<OffCandidate[]>('/ingredients/search', { params: { q, source: 'off' } }).then((r) => r.data),
   searchUsda: (q: string) =>
     api.get<UsdaCandidate[]>('/ingredients/search', { params: { q, source: 'usda' } }).then((r) => r.data),
+  searchWeb: (q: string) =>
+    api.get<WebCandidate[]>('/ingredients/search', { params: { q, source: 'web' } }).then((r) => r.data),
   // Stores a USDA hit or manually entered values under `name`.
   save: (
     name: string,
-    data: NutrientsPer100g & { source: 'usda' | 'manual'; sourceId?: string; productName?: string }
+    data: NutrientsPer100g & { source: 'usda' | 'web' | 'manual'; sourceId?: string; productName?: string }
   ) => api.post<Ingredient>('/ingredients', { name, ...data }).then((r) => r.data),
 };
 
