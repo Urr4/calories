@@ -22,6 +22,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
+import PieChartIcon from '@mui/icons-material/PieChart';
 import { errorMessage, mealsApi } from '../api/client';
 import { addDays, formatDate, toDateString } from '../dates';
 import type { Meal, MealItem, Targets } from '../types';
@@ -40,6 +41,9 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
   const [editing, setEditing] = useState<{ mealId: string; item: MealItem } | null>(null);
   const [editQty, setEditQty] = useState('');
   const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  const [portionMeal, setPortionMeal] = useState<Meal | null>(null);
+  const [portion, setPortion] = useState('');
+  const [portionError, setPortionError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -82,6 +86,31 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
       load();
     } catch (err) {
       setEditError(errorMessage(err, 'Speichern fehlgeschlagen.'));
+    }
+  };
+
+  const openPortion = (m: Meal) => {
+    setPortionMeal(m);
+    setPortion('');
+    setPortionError(null);
+  };
+
+  // Accepts "0,75", "0.75" and fractions like "3/4".
+  const parsePortion = (s: string): number => {
+    const [a, b] = s.replace(',', '.').split('/');
+    return b === undefined ? Number(a) : Number(a) / Number(b);
+  };
+
+  const savePortion = async () => {
+    if (!portionMeal) return;
+    const f = parsePortion(portion);
+    if (!(f > 0) || !Number.isFinite(f)) return setPortionError('Bitte einen Anteil größer als 0 eingeben, z.B. 0,75 oder 3/4.');
+    try {
+      await mealsApi.setPortion(portionMeal.id, f);
+      setPortionMeal(null);
+      load();
+    } catch (err) {
+      setPortionError(errorMessage(err, 'Speichern fehlgeschlagen.'));
     }
   };
 
@@ -168,6 +197,11 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
                     ))}
                   </Box>
                   {nutrientLine(m)}
+                  <Box sx={{ mt: 0.5 }}>
+                    <Button size="small" startIcon={<PieChartIcon />} onClick={() => openPortion(m)}>
+                      Anteil ändern
+                    </Button>
+                  </Box>
                   {date !== today && (
                     <Box sx={{ mt: 0.5 }}>
                       <Button size="small" startIcon={<ContentCopyIcon />} onClick={() => copyToToday(m)}>
@@ -186,6 +220,27 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
           {copied?.text}
         </Alert>
       </Snackbar>
+      <Dialog open={!!portionMeal} onClose={() => setPortionMeal(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Anteil von „{portionMeal?.text}“</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            fullWidth
+            label="Anteil (z.B. 0,75 oder 3/4)"
+            value={portion}
+            onChange={(e) => setPortion(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && savePortion()}
+            error={!!portionError}
+            helperText={portionError ?? 'Menge und Nährwerte jeder Zutat werden mit diesem Faktor multipliziert.'}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPortionMeal(null)}>Abbrechen</Button>
+          <Button variant="contained" onClick={savePortion}>Speichern</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={!!editing} onClose={() => setEditing(null)} fullWidth maxWidth="xs">
         <DialogTitle>{editing?.item.name}</DialogTitle>
         <DialogContent>

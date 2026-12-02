@@ -175,6 +175,21 @@ router.put('/:id/items/:itemId', (req, res) => {
   res.json(refreshMeal(req.params.id));
 });
 
+// Scales the whole meal (every item's quantity and nutrition) by a factor,
+// e.g. 0.75 if only three quarters were eaten.
+router.put('/:id/portion', (req, res) => {
+  const meal = db.get('SELECT id FROM meals WHERE id = ?', [req.params.id]);
+  const f = Number(req.body?.factor);
+  if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
+  if (!(f > 0) || f > 100) return res.status(400).json({ error: 'Anteil muss größer als 0 sein' });
+  db.run(
+    `UPDATE meal_items SET quantity_g = quantity_g * ?, calories = calories * ?, salt_g = salt_g * ?,
+       protein_g = protein_g * ?, carbs_g = carbs_g * ?, fat_g = fat_g * ? WHERE meal_id = ?`,
+    [f, f, f, f, f, f, req.params.id]
+  );
+  res.json(refreshMeal(req.params.id));
+});
+
 // Removes one item; the meal disappears with its last item (204 then).
 router.delete('/:id/items/:itemId', (req, res) => {
   db.run('DELETE FROM meal_items WHERE id = ? AND meal_id = ?', [req.params.itemId, req.params.id]);

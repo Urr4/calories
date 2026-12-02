@@ -23,6 +23,8 @@ export const mealsApi = {
   copy: (id: string, date: string) => api.post<Meal>(`/meals/${id}/copy`, { date }).then((r) => r.data),
   updateItem: (mealId: string, itemId: string, quantityG: number) =>
     api.put<Meal>(`/meals/${mealId}/items/${itemId}`, { quantityG }).then((r) => r.data),
+  setPortion: (mealId: string, factor: number) =>
+    api.put<Meal>(`/meals/${mealId}/portion`, { factor }).then((r) => r.data),
   removeItem: (mealId: string, itemId: string) => api.delete(`/meals/${mealId}/items/${itemId}`),
 };
 
