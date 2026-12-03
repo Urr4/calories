@@ -185,13 +185,16 @@ router.put('/:id/portion', (req, res) => {
   if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
   if (!(f > 0) || f > 100) return res.status(400).json({ error: 'Anteil muss größer als 0 sein' });
   const r = f / (meal.portion || 1);
-  db.run(
+  console.log(`[portion] meal=${meal.id} ${meal.portion} -> ${f} (items x${r})`);
+  // db.run persists the whole DB file after every statement; write once instead.
+  const raw = db.getDb();
+  raw.run(
     `UPDATE meal_items SET quantity_g = quantity_g * ?, calories = calories * ?, salt_g = salt_g * ?,
        protein_g = protein_g * ?, carbs_g = carbs_g * ?, fat_g = fat_g * ? WHERE meal_id = ?`,
     [r, r, r, r, r, r, req.params.id]
   );
-  db.run('UPDATE meals SET portion = ? WHERE id = ?', [f, req.params.id]);
-  res.json(refreshMeal(req.params.id));
+  raw.run('UPDATE meals SET portion = ? WHERE id = ?', [f, req.params.id]);
+  res.json(refreshMeal(req.params.id)); // persists
 });
 
 // Removes one item; the meal disappears with its last item (204 then).
