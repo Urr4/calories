@@ -9,12 +9,14 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   (Ollama) zerlegt den Text in Zutaten mit Gramm-Mengen, die Nährwerte
   (Kalorien, Salz, Eiweiß, Kohlenhydrate, Fett) kommen von Open Food Facts.
 - **Zutaten-Zuordnung**: Reihenfolge: 1. eigene DB (bekannte Zutaten werden ohne
-  Rückfrage genommen), 2. Open Food Facts (Textsuche oder Barcode-Scan),
-  3. USDA FoodData Central (allgemeine Lebensmittel wie Ei oder Zwiebel, Namen
-  per Ollama übersetzt), 4. „Online suchen“ (DuckDuckGo-Websuche, Ollama bildet
-  aus den Treffern Durchschnittswerte, z. B. für „Döner“), 5. manuelle Eingabe. Jede Auswahl wird
-  unter dem Zutatnamen gespeichert; bekannte Zutaten werden dem LLM mitgegeben,
-  damit sie in gleicher Schreibweise wiedererkannt werden.
+  Rückfrage genommen), 2. Reiter „Suchen“: Barcode-Scan (nur Open Food Facts,
+  mit Prüfdialog) oder Textsuche in Open Food Facts und USDA FoodData Central
+  (allgemeine Lebensmittel wie Ei oder Zwiebel, Namen per Ollama übersetzt),
+  3. Reiter „Manuell“: Eingabe der Werte, per „Werte schätzen“ mit dem
+  Web-Durchschnitt (DuckDuckGo-Suche, Ollama mittelt die Treffer, z. B. für
+  „Döner“) vorbefüllbar. Jede Auswahl wird unter dem Zutatnamen gespeichert;
+  bekannte Zutaten werden dem LLM mitgegeben, damit sie in gleicher
+  Schreibweise wiedererkannt werden.
 - **Zubereitete Speisen**: Das LLM zerlegt z. B. „Spiegelei“ in Ei (60 g) und
   Butter (5 g). Wer „1 Ei und 5g Butter“ schreibt, bekommt genau das.
 - **Tagesansicht**: Mahlzeiten des Tages, Summe der Nährwerte und ein

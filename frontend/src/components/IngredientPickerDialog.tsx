@@ -30,6 +30,8 @@ interface Props {
 }
 
 const EMPTY = { caloriesPer100g: '', proteinPer100g: '', fatPer100g: '', carbsPer100g: '', saltPer100g: '' };
+type Hit = { kind: 'off'; c: OffCandidate } | { kind: 'usda'; c: UsdaCandidate };
+
 const FIELDS: [keyof typeof EMPTY, string][] = [
   ['caloriesPer100g', 'kcal'],
   ['proteinPer100g', 'Eiweiß (g)'],
@@ -38,9 +40,9 @@ const FIELDS: [keyof typeof EMPTY, string][] = [
   ['saltPer100g', 'Salz (g)'],
 ];
 
-// Shown for an ingredient that is not in our own DB yet: pick a product from
-// Open Food Facts (search or barcode), a generic food from USDA, or enter the
-// values by hand. Whatever is chosen is stored under the ingredient name.
+// Shown for an ingredient that is not in our own DB yet: search Open Food Facts
+// and USDA together, scan a barcode (Open Food Facts only), or enter the values
+// by hand (optionally pre-filled with a web estimate). Whatever is chosen is stored under the ingredient name.
 const fmt = (v: number | null, unit: string) => (v == null ? null : `${Math.round(v * 10) / 10} ${unit}`);
 
 function offNutrition(c: OffCandidate): string {
@@ -58,9 +60,9 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
   const [query, setQuery] = useState(ingredientName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [off, setOff] = useState<OffCandidate[] | null>(null);
-  const [usda, setUsda] = useState<UsdaCandidate[] | null>(null);
-  const [web, setWeb] = useState<WebCandidate[] | null>(null);
+  const [results, setResults] = useState<Hit[] | null>(null);
+  const [webSource, setWebSource] = useState<WebCandidate | null>(null);
+  const [estimateInfo, setEstimateInfo] = useState<string | null>(null);
   const [manual, setManual] = useState(EMPTY);
 
   const run = async (fn: () => Promise<void>, fallback: string) => {
@@ -75,12 +77,20 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
     }
   };
 
+  // Open Food Facts and USDA are queried together; one failing source does not hide the other.
   const search = () => {
     const q = query.trim();
     if (!q) return;
-    if (tab === 0) return run(async () => setOff(await ingredientsApi.searchOff(q)), 'Suche fehlgeschlagen.');
-    if (tab === 1) return run(async () => setUsda(await ingredientsApi.searchUsda(q)), 'Suche fehlgeschlagen.');
-    return run(async () => setWeb(await ingredientsApi.searchWeb(q)), 'Online-Suche fehlgeschlagen.');
+    return run(async () => {
+      const [off, usda] = await Promise.allSettled([ingredientsApi.searchOff(q), ingredientsApi.searchUsda(q)]);
+      if (off.status === 'rejected' && usda.status === 'rejected') throw off.reason;
+      const failed = [off.status === 'rejected' && 'Open Food Facts', usda.status === 'rejected' && 'USDA'].filter(Boolean);
+      if (failed.length) setError(`${failed.join(' und ')} nicht erreichbar, es werden nur die anderen Treffer gezeigt.`);
+      setResults([
+        ...(off.status === 'fulfilled' ? off.value.map((c) => ({ kind: 'off' as const, c })) : []),
+        ...(usda.status === 'fulfilled' ? usda.value.map((c) => ({ kind: 'usda' as const, c })) : []),
+      ]);
+    }, 'Suche fehlgeschlagen.');
   };
 
   const pickOff = (c: OffCandidate) =>
@@ -93,22 +103,34 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
       'Speichern fehlgeschlagen.'
     );
 
-  const pickWeb = (c: WebCandidate) =>
-    run(
-      async () =>
-        onResolved(await ingredientsApi.save(ingredientName, { ...c, source: 'web', productName: c.sources[0]?.title })),
-      'Speichern fehlgeschlagen.'
-    );
+  // Fills the manual fields with the average found on the web; stays editable.
+  const estimate = () =>
+    run(async () => {
+      const [c] = await ingredientsApi.searchWeb(ingredientName);
+      if (!c) throw new Error('Im Netz wurden keine brauchbaren Nährwerte gefunden.');
+      setManual(Object.fromEntries(FIELDS.map(([k]) => [k, String(c[k])])) as typeof EMPTY);
+      setEstimateInfo(`Richtwerte aus: ${c.sources.map((s) => new URL(s.url).hostname.replace(/^www\./, '')).join(', ')}`);
+      setWebSource(c);
+    }, 'Schätzung fehlgeschlagen.');
 
   const manualValues = Object.fromEntries(
     FIELDS.map(([k]) => [k, Number(manual[k].replace(',', '.'))])
   ) as Record<keyof typeof EMPTY, number>;
   const manualValid = FIELDS.every(([k]) => manual[k].trim() !== '' && manualValues[k] >= 0);
 
+  // Values taken over unchanged from the estimate keep their "web" origin.
   const saveManual = () =>
-    run(async () => onResolved(await ingredientsApi.save(ingredientName, { ...manualValues, source: 'manual' })), 'Speichern fehlgeschlagen.');
-
-  const results = tab === 0 ? off : tab === 1 ? usda : web;
+    run(async () => {
+      const unchanged = webSource && FIELDS.every(([k]) => manualValues[k] === webSource[k]);
+      onResolved(
+        await ingredientsApi.save(
+          ingredientName,
+          unchanged
+            ? { ...manualValues, source: 'web', sourceId: webSource.sourceId, productName: webSource.sources[0]?.title }
+            : { ...manualValues, source: 'manual' }
+        )
+      );
+    }, 'Speichern fehlgeschlagen.');
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
@@ -119,19 +141,20 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
           wird nichts mehr gefragt.
         </Typography>
         <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(null); }} variant="fullWidth" sx={{ mb: 2 }}>
-          <Tab label="Open Food Facts" />
-          <Tab label="USDA" />
-          <Tab label="Online suchen" />
+          <Tab label="Suchen" />
           <Tab label="Manuell" />
         </Tabs>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {error && <Alert severity={results ? 'warning' : 'error'} sx={{ mb: 2 }}>{error}</Alert>}
 
-        {tab < 3 && (
+        {tab === 0 && (
           <Stack spacing={1.5}>
+            <Button variant="outlined" onClick={onScan} disabled={busy}>
+              Barcode scannen
+            </Button>
             <Box sx={{ display: 'flex', gap: 1 }}>
               <TextField
                 size="small"
-                label="Suche"
+                label="Textsuche"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && search()}
@@ -141,78 +164,69 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
                 Suchen
               </Button>
             </Box>
-            {tab === 0 && (
-              <Button variant="outlined" onClick={onScan} disabled={busy}>
-                Barcode scannen
-              </Button>
-            )}
-            {tab === 1 && (
-              <Typography variant="caption" color="text.secondary">
-                Allgemeine Lebensmittel (z.B. Ei, Zwiebel, Reis), Namen automatisch übersetzt.
-              </Typography>
-            )}
-            {tab === 2 && (
-              <Typography variant="caption" color="text.secondary">
-                Durchsucht das Web (DuckDuckGo) und bildet aus den Treffern Durchschnittswerte, z.B. für
-                Gerichte wie „Döner“. Das kann einige Sekunden dauern; die Werte sind Richtwerte.
-              </Typography>
-            )}
+            <Typography variant="caption" color="text.secondary">
+              Durchsucht Open Food Facts (Produkte) und USDA (allgemeine Lebensmittel wie Ei, Zwiebel,
+              Reis; Namen automatisch übersetzt). Der Barcode-Scan nutzt nur Open Food Facts.
+            </Typography>
             {busy && <CircularProgress size={24} sx={{ alignSelf: 'center' }} />}
             {results && !busy && results.length === 0 && (
               <Typography color="text.secondary">Keine Treffer.</Typography>
             )}
             {results && (
               <List dense>
-                {tab === 0
-                  ? (results as OffCandidate[]).map((c) => (
-                      <ListItemButton key={c.barcode} onClick={() => pickOff(c)} disabled={busy}>
-                        <ListItemAvatar>
-                          <Avatar variant="rounded" src={c.imageUrl ?? undefined} alt="" sx={{ width: 56, height: 56, mr: 1.5 }}>
-                            {c.name.charAt(0)}
-                          </Avatar>
-                        </ListItemAvatar>
-                        <ListItemText
-                          primary={c.name}
-                          secondary={
-                            <>
-                              {[c.brand, c.barcode].filter(Boolean).join(' · ')}
-                              <br />
-                              {offNutrition(c)}
-                            </>
-                          }
-                        />
-                      </ListItemButton>
-                    ))
-                  : tab === 2
-                  ? (results as WebCandidate[]).map((c) => (
-                      <ListItemButton key={c.sourceId} onClick={() => pickWeb(c)} disabled={busy} alignItems="flex-start">
-                        <ListItemText
-                          primary={`${c.name} (Durchschnitt)`}
-                          secondary={
-                            <>
-                              {`${c.caloriesPer100g} kcal · ${c.proteinPer100g} g Eiweiß · ${c.fatPer100g} g Fett · ${c.carbsPer100g} g KH · ${c.saltPer100g} g Salz je 100 g`}
-                              <br />
-                              {`Quellen: ${c.sources.map((s) => new URL(s.url).hostname.replace(/^www\./, '')).join(', ')}`}
-                            </>
-                          }
-                        />
-                      </ListItemButton>
-                    ))
-                  : (results as UsdaCandidate[]).map((c) => (
-                      <ListItemButton key={c.sourceId} onClick={() => pickUsda(c)} disabled={busy}>
-                        <ListItemText
-                          primary={c.name}
-                          secondary={`${c.caloriesPer100g} kcal · ${c.proteinPer100g} g Eiweiß · ${c.fatPer100g} g Fett · ${c.carbsPer100g} g KH je 100 g`}
-                        />
-                      </ListItemButton>
-                    ))}
+                {results.map((h) =>
+                  h.kind === 'off' ? (
+                    <ListItemButton key={`off-${h.c.barcode}`} onClick={() => pickOff(h.c)} disabled={busy}>
+                      <ListItemAvatar>
+                        <Avatar variant="rounded" src={h.c.imageUrl ?? undefined} alt="" sx={{ width: 56, height: 56, mr: 1.5 }}>
+                          {h.c.name.charAt(0)}
+                        </Avatar>
+                      </ListItemAvatar>
+                      <ListItemText
+                        primary={h.c.name}
+                        secondary={
+                          <>
+                            {['Open Food Facts', h.c.brand, h.c.barcode].filter(Boolean).join(' · ')}
+                            <br />
+                            {offNutrition(h.c)}
+                          </>
+                        }
+                      />
+                    </ListItemButton>
+                  ) : (
+                    <ListItemButton key={`usda-${h.c.sourceId}`} onClick={() => pickUsda(h.c)} disabled={busy}>
+                      <ListItemText
+                        primary={h.c.name}
+                        secondary={
+                          <>
+                            USDA
+                            <br />
+                            {`${h.c.caloriesPer100g} kcal · ${h.c.proteinPer100g} g Eiweiß · ${h.c.fatPer100g} g Fett · ${h.c.carbsPer100g} g KH je 100 g`}
+                          </>
+                        }
+                      />
+                    </ListItemButton>
+                  )
+                )}
               </List>
             )}
           </Stack>
         )}
 
-        {tab === 3 && (
+        {tab === 1 && (
           <Stack spacing={1.5}>
+            <Button
+              variant="outlined"
+              onClick={estimate}
+              disabled={busy}
+              startIcon={busy ? <CircularProgress size={16} /> : undefined}
+            >
+              Werte schätzen
+            </Button>
+            <Typography variant="caption" color="text.secondary">
+              {estimateInfo ??
+                `Sucht im Web (DuckDuckGo) nach „${ingredientName}“ und trägt den Durchschnitt ein, z.B. für Gerichte wie „Döner“. Das kann einige Sekunden dauern.`}
+            </Typography>
             <Typography variant="body2" color="text.secondary">Werte je 100 g:</Typography>
             {FIELDS.map(([k, label]) => (
               <TextField
