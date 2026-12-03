@@ -89,6 +89,7 @@ export interface Meal extends Nutrients {
   date: string;
   text: string;
   createdAt: string;
+  portion: number;
   items: MealItem[];
 }
 

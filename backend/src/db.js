@@ -66,6 +66,10 @@ function migrate() {
     `);
   }
 
+  if (mealCols.length && !mealCols.includes('portion')) {
+    _db.exec('ALTER TABLE meals ADD COLUMN portion REAL NOT NULL DEFAULT 1');
+  }
+
   createIngredientsTable();
 
   _db.exec(`
@@ -88,7 +92,8 @@ function migrate() {
       protein_g  REAL NOT NULL DEFAULT 0,
       carbs_g    REAL NOT NULL DEFAULT 0,
       fat_g      REAL NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      portion    REAL NOT NULL DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS meal_items (

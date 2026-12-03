@@ -14,6 +14,7 @@ function mealToApi(meal, items) {
     date: meal.entry_date,
     text: meal.text,
     createdAt: meal.created_at,
+    portion: meal.portion ?? 1,
     calories: meal.calories,
     saltG: meal.salt_g,
     proteinG: meal.protein_g,
@@ -128,9 +129,9 @@ router.post('/:id/copy', (req, res) => {
   if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
   const newId = db.newId();
   db.run(
-    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k])]
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, portion)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k]), meal.portion]
   );
   for (const i of db.all('SELECT * FROM meal_items WHERE meal_id = ?', [meal.id])) {
     db.run(
@@ -175,18 +176,21 @@ router.put('/:id/items/:itemId', (req, res) => {
   res.json(refreshMeal(req.params.id));
 });
 
-// Scales the whole meal (every item's quantity and nutrition) by a factor,
-// e.g. 0.75 if only three quarters were eaten.
+// Sets the portion of the whole meal, e.g. 0.75 if only three quarters were
+// eaten. The factor is absolute (relative to the meal as entered): the current
+// portion is remembered, so 2 and then 3 results in 3x, not 6x.
 router.put('/:id/portion', (req, res) => {
-  const meal = db.get('SELECT id FROM meals WHERE id = ?', [req.params.id]);
+  const meal = db.get('SELECT id, portion FROM meals WHERE id = ?', [req.params.id]);
   const f = Number(req.body?.factor);
   if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
   if (!(f > 0) || f > 100) return res.status(400).json({ error: 'Anteil muss größer als 0 sein' });
+  const r = f / (meal.portion || 1);
   db.run(
     `UPDATE meal_items SET quantity_g = quantity_g * ?, calories = calories * ?, salt_g = salt_g * ?,
        protein_g = protein_g * ?, carbs_g = carbs_g * ?, fat_g = fat_g * ? WHERE meal_id = ?`,
-    [f, f, f, f, f, f, req.params.id]
+    [r, r, r, r, r, r, req.params.id]
   );
+  db.run('UPDATE meals SET portion = ? WHERE id = ?', [f, req.params.id]);
   res.json(refreshMeal(req.params.id));
 });
 

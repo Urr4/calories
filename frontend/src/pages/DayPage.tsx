@@ -91,7 +91,7 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
 
   const openPortion = (m: Meal) => {
     setPortionMeal(m);
-    setPortion('');
+    setPortion(String(m.portion));
     setPortionError(null);
   };
 
@@ -199,7 +199,7 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
                   {nutrientLine(m)}
                   <Box sx={{ mt: 0.5 }}>
                     <Button size="small" startIcon={<PieChartIcon />} onClick={() => openPortion(m)}>
-                      Anteil ändern
+                      {m.portion === 1 ? 'Anteil ändern' : `Anteil ändern (${Math.round(m.portion * 100) / 100}×)`}
                     </Button>
                   </Box>
                   {date !== today && (
@@ -232,7 +232,7 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
             onChange={(e) => setPortion(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && savePortion()}
             error={!!portionError}
-            helperText={portionError ?? 'Menge und Nährwerte jeder Zutat werden mit diesem Faktor multipliziert.'}
+            helperText={portionError ?? 'Bezogen auf die eingetragene Menge (1 = alles): 2 ergibt doppelt, danach 3 ergibt dreifach.'}
             slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           />
         </DialogContent>
