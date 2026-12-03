@@ -16,13 +16,17 @@ Regeln:
 - "name" ist der deutsche Name der Zutat im Singular/üblicher Form, inkl. relevanter Eigenschaften wie Fettgehalt (z.B. "Milch 3,5%", "Haferflocken").
 - "quantity_g" ist die Menge in Gramm als Zahl. Rechne Milliliter (Dichte ~1 g/ml), Esslöffel (15 g), Teelöffel (5 g), Scheiben, Stücke etc. sinnvoll in Gramm um.
 - Fettgehalt, Sorte o.Ä. gehört in den Namen, nicht als eigene Zutat.
-- Wird eine Zutat aus der Liste bekannter Zutaten gemeint, verwende exakt deren Schreibweise.
+- Die Liste bekannter Zutaten dient NUR zur Schreibweise: Verwende einen Namen daraus nur, wenn genau diese Zutat im Text genannt wird. Füge nie Zutaten hinzu, nur weil sie in der Liste stehen.
 - WICHTIG: Jede genannte Zutat bekommt einen eigenen Eintrag, auch Fette, Öle, Gewürze und Beilagen nach "mit"/"und" (z.B. "Ghee", "Öl", "Salz"). Lass nie etwas weg.
 - Bei Stückzahlen ist quantity_g die Gesamtmenge: Ein Ei wiegt ca. 60 g, "3 Eier" sind also 180 g.
-- Nur Gerichte, die ein einzelnes Wort sind (z.B. "Spiegelei", "Rührei"), zerlegst du in ihre Zutaten: "Spiegelei" -> Ei (60 g) und Butter (5 g). Nennt der Nutzer die Zutaten selbst, übernimmst du genau seine Angaben und fügst nichts hinzu.
+- Zusammengesetzte Gerichte und Fertiggerichte (Döner, Wrap, Burger, Pizza, Lasagne, Currywurst, Sandwich, Pommes, Sushi, ...) werden NICHT in Zutaten zerlegt und nichts wird dazu erfunden. Sie bleiben ein einziger Eintrag mit dem Namen des Gerichts und dem Gewicht einer üblichen Portion (z.B. Döner 350 g, Wrap 250 g, Burger 220 g, Pizza 350 g). Nennt der Nutzer ein Gewicht oder eine Stückzahl, rechne damit.
+- Nur "Spiegelei" und "Rührei" zerlegst du: "Spiegelei" -> Ei (60 g) und Butter (5 g). Nennt der Nutzer die Zutaten selbst, übernimmst du genau seine Angaben und fügst nichts hinzu.
 - Zubereitungsarten (gekocht, gebraten, roh) sind keine Zutaten und gehören nicht in den Namen.
 
 Beispiele:
+"Ein Döner" -> {"items":[{"name":"Döner","quantity_g":350}]}
+"2 Wraps" -> {"items":[{"name":"Wrap","quantity_g":500}]}
+"Döner mit extra Fleisch" -> {"items":[{"name":"Döner","quantity_g":400}]}
 "3 Eier mit 1 TL Ghee" -> {"items":[{"name":"Ei","quantity_g":180},{"name":"Ghee","quantity_g":5}]}
 "Spiegelei" -> {"items":[{"name":"Ei","quantity_g":60},{"name":"Butter","quantity_g":5}]}
 "2 Scheiben Brot mit Butter und Käse" -> {"items":[{"name":"Brot","quantity_g":60},{"name":"Butter","quantity_g":10},{"name":"Käse","quantity_g":30}]}`;

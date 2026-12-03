@@ -32,6 +32,8 @@ function lookupStub(barcode) {
     fatPer100g: entry.fat_per_100g,
     carbsPer100g: entry.carbs_per_100g,
     saltPer100g: entry.salt_per_100g,
+    barcode,
+    warnings: [],
     source: 'stub',
   };
 }
@@ -40,6 +42,17 @@ async function lookupLive(barcode) {
   const config = getConfig();
   await ensureLoggedIn(config);
 
+  // Scanners often drop the leading zero of an EAN-13 (UPC-A reads as 12 digits).
+  const candidates = [barcode];
+  if (barcode.length < 13) candidates.push(barcode.padStart(13, '0'));
+  for (const code of candidates) {
+    const product = await fetchProduct(code, config);
+    if (product) return product;
+  }
+  return null;
+}
+
+async function fetchProduct(barcode, config) {
   const url = new URL(`${OFF_BASE_URL}/api/v2/product/${encodeURIComponent(barcode)}.json`);
   applyAppParams(url, config);
 
@@ -48,15 +61,68 @@ async function lookupLive(barcode) {
   const data = await res.json();
   if (data.status !== 1 || !data.product) return null;
 
-  const nutriments = data.product.nutriments || {};
+  const p = data.product;
   return {
-    name: data.product.product_name || data.product.generic_name || 'Unbekanntes Produkt',
-    caloriesPer100g: nutriments['energy-kcal_100g'] ?? 0,
-    proteinPer100g: nutriments['proteins_100g'] ?? 0,
-    fatPer100g: nutriments['fat_100g'] ?? 0,
-    carbsPer100g: nutriments['carbohydrates_100g'] ?? 0,
-    saltPer100g: saltFrom(nutriments),
+    name: p.product_name || p.generic_name || 'Unbekanntes Produkt',
+    brand: p.brands || null,
+    barcode: p.code || barcode,
+    imageUrl: p.image_front_small_url || null,
+    servingSize: p.serving_size || null,
+    ...readNutrition(p.nutriments || {}),
     source: 'openfoodfacts',
+  };
+}
+
+const num = (v) => {
+  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+};
+
+// Extracts per-100g values. Missing values used to silently become 0, which
+// made products look wrong: kcal is now derived from kJ (or the macros) when
+// only those are published, and everything that had to be guessed or looks
+// inconsistent is reported in `warnings` so the user can check it.
+function readNutrition(n) {
+  const warnings = [];
+  const protein = num(n['proteins_100g']);
+  const fat = num(n['fat_100g']);
+  const carbs = num(n['carbohydrates_100g']);
+  const macrosKnown = protein != null && fat != null && carbs != null;
+  const fromMacros = macrosKnown ? protein * 4 + carbs * 4 + fat * 9 : null;
+
+  let kcal = num(n['energy-kcal_100g']);
+  if (kcal == null) {
+    const kj = num(n['energy-kj_100g']) ?? num(n['energy_100g']);
+    if (kj != null) {
+      kcal = kj / 4.184;
+      warnings.push('Kalorien aus kJ umgerechnet.');
+    } else if (fromMacros != null) {
+      kcal = fromMacros;
+      warnings.push('Kalorien aus den Makros geschätzt.');
+    }
+  }
+
+  const missing = [];
+  if (kcal == null) missing.push('Kalorien');
+  if (protein == null) missing.push('Eiweiß');
+  if (fat == null) missing.push('Fett');
+  if (carbs == null) missing.push('Kohlenhydrate');
+  if (n['salt_100g'] == null && n['sodium_100g'] == null) missing.push('Salz');
+  if (missing.length) warnings.push(`In Open Food Facts fehlt: ${missing.join(', ')} (als 0 angenommen).`);
+
+  if (kcal != null && fromMacros != null && fromMacros > 20 && Math.abs(kcal - fromMacros) > Math.max(40, fromMacros * 0.3)) {
+    warnings.push(`Kalorien (${Math.round(kcal)}) passen nicht zu den Makros (≈ ${Math.round(fromMacros)} kcal). Bitte mit der Packung vergleichen.`);
+  }
+  if ((protein ?? 0) + (fat ?? 0) + (carbs ?? 0) > 100) {
+    warnings.push('Die Makros ergeben mehr als 100 g je 100 g. Bitte mit der Packung vergleichen.');
+  }
+  return {
+    caloriesPer100g: Math.round((kcal ?? 0) * 10) / 10,
+    proteinPer100g: protein ?? 0,
+    fatPer100g: fat ?? 0,
+    carbsPer100g: carbs ?? 0,
+    saltPer100g: saltFrom(n),
+    warnings,
   };
 }
 

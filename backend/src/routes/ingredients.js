@@ -70,6 +70,21 @@ router.delete('/:id', (req, res) => {
   res.status(204).end();
 });
 
+// Looks up a scanned barcode without storing anything, so the user can check
+// (and correct) the values before they are saved.
+router.get('/lookup', async (req, res) => {
+  const barcode = String(req.query.barcode ?? '').trim();
+  if (!/^\d{6,14}$/.test(barcode)) return res.status(400).json({ error: 'gültiger barcode erforderlich' });
+  try {
+    const product = await off.lookupBarcode(barcode);
+    if (!product) return res.status(404).json({ error: `Kein Produkt für Barcode ${barcode} gefunden.` });
+    res.json(product);
+  } catch (err) {
+    console.error('Barcode lookup failed', err);
+    res.status(502).json({ error: 'Abfrage bei Open Food Facts fehlgeschlagen.' });
+  }
+});
+
 // Search for candidates outside our own DB: ?source=off (Open Food Facts),
 // ?source=usda (generic foods, translated to German via Ollama) or
 // ?source=web (web search, Ollama averages the nutrition found in the hits).
@@ -137,8 +152,9 @@ router.post('/', async (req, res) => {
   if (!name) return res.status(400).json({ error: 'name erforderlich' });
 
   const source = req.body.source;
-  if (source === 'usda' || source === 'manual' || source === 'web') {
+  if (source === 'usda' || source === 'manual' || source === 'web' || source === 'openfoodfacts') {
     const v = { source, sourceId: req.body.sourceId, productName: req.body.productName };
+    if (source === 'openfoodfacts') v.barcode = String(req.body.barcode ?? '').trim() || null;
     const parsed = readNutrients(req.body);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
     Object.assign(v, parsed.values);

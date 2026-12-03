@@ -47,6 +47,15 @@ export interface WebCandidate {
   sources: { title: string; url: string }[];
 }
 
+export interface BarcodeProduct extends NutrientsPer100g {
+  barcode: string;
+  name: string;
+  brand: string | null;
+  imageUrl: string | null;
+  servingSize: string | null;
+  warnings: string[];
+}
+
 export interface NutrientsPer100g {
   caloriesPer100g: number;
   saltPer100g: number;

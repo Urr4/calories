@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Snackbar, Stack, TextField } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
-import type { Ingredient, Meal, ParsedItem } from '../types';
+import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem } from '../types';
 import BarcodeScanDialog from './BarcodeScanDialog';
+import BarcodeConfirmDialog from './BarcodeConfirmDialog';
 import IngredientPickerDialog from './IngredientPickerDialog';
 
 interface Pending {
@@ -26,6 +27,7 @@ interface Props {
 // USDA or manual values), then the meal is saved.
 export default function MealInput({ date, onSaved }: Props) {
   const [text, setText] = useState('');
+  const [product, setProduct] = useState<BarcodeProduct | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -143,14 +145,37 @@ export default function MealInput({ date, onSaved }: Props) {
     setBusy(true);
     setScanError(null);
     try {
-      const ingredient = await ingredientsApi.resolve(cur.name, barcode);
+      setProduct(await ingredientsApi.lookup(barcode));
+    } catch (err) {
+      setScanError(errorMessage(err, 'Barcode konnte nicht aufgelöst werden.'));
+    } finally {
       inFlight.current = false;
       setBusy(false);
+    }
+  };
+
+  const confirmProduct = async (values: NutrientsPer100g) => {
+    const cur = pendingRef.current?.items.find((i) => !i.ingredient);
+    if (!cur || !product || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setScanError(null);
+    try {
+      const ingredient = await ingredientsApi.save(cur.name, {
+        ...values,
+        source: 'openfoodfacts',
+        sourceId: product.barcode,
+        barcode: product.barcode,
+        productName: product.name,
+      });
+      inFlight.current = false;
+      setBusy(false);
+      setProduct(null);
       await resolved(ingredient);
     } catch (err) {
       inFlight.current = false;
       setBusy(false);
-      setScanError(errorMessage(err, 'Barcode konnte nicht aufgelöst werden.'));
+      setScanError(errorMessage(err, 'Speichern fehlgeschlagen.'));
     }
   };
 
@@ -239,7 +264,17 @@ export default function MealInput({ date, onSaved }: Props) {
           onClose={reset}
         />
       )}
-      {current && scanning && (
+      {current && scanning && product && (
+        <BarcodeConfirmDialog
+          product={product}
+          ingredientName={current.name}
+          busy={busy}
+          error={scanError}
+          onConfirm={confirmProduct}
+          onRescan={() => { setProduct(null); setScanError(null); }}
+        />
+      )}
+      {current && scanning && !product && (
         <BarcodeScanDialog
           key={current.name}
           open

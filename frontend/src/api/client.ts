@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type {
+  BarcodeProduct,
   DayStats, Ingredient, Meal, NutrientsPer100g, OffCandidate, ParsedItem, Targets, UsdaCandidate, WebCandidate,
 } from '../types';
 
@@ -36,6 +37,9 @@ export const ingredientsApi = {
   // Stores the decision that `name` is the product with this barcode.
   resolve: (name: string, barcode: string) =>
     api.post<Ingredient>('/ingredients', { name, barcode }).then((r) => r.data),
+  // Looks up a scanned barcode without saving it.
+  lookup: (barcode: string) =>
+    api.get<BarcodeProduct>('/ingredients/lookup', { params: { barcode } }).then((r) => r.data),
   searchOff: (q: string) =>
     api.get<OffCandidate[]>('/ingredients/search', { params: { q, source: 'off' } }).then((r) => r.data),
   searchUsda: (q: string) =>
@@ -45,7 +49,12 @@ export const ingredientsApi = {
   // Stores a USDA hit or manually entered values under `name`.
   save: (
     name: string,
-    data: NutrientsPer100g & { source: 'usda' | 'web' | 'manual'; sourceId?: string; productName?: string }
+    data: NutrientsPer100g & {
+      source: 'usda' | 'web' | 'manual' | 'openfoodfacts';
+      sourceId?: string;
+      productName?: string;
+      barcode?: string;
+    }
   ) => api.post<Ingredient>('/ingredients', { name, ...data }).then((r) => r.data),
 };
 
