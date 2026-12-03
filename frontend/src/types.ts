@@ -67,6 +67,7 @@ export interface NutrientsPer100g {
 export interface ParsedItem {
   name: string;
   quantityG: number;
+  estimated?: boolean;
   ingredient: Ingredient | null;
 }
 
@@ -82,6 +83,7 @@ export interface MealItem extends Nutrients {
   id: string;
   name: string;
   quantityG: number;
+  estimated: boolean;
 }
 
 export interface Meal extends Nutrients {

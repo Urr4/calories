@@ -17,7 +17,7 @@ export const mealsApi = {
   create: (meal: {
     date: string;
     text: string;
-    items: { ingredientId: string; quantityG: number }[];
+    items: { ingredientId: string; quantityG: number; estimated?: boolean }[];
   }) => api.post<Meal>('/meals', meal).then((r) => r.data),
   list: (date: string) => api.get<Meal[]>('/meals', { params: { date } }).then((r) => r.data),
   remove: (id: string) => api.delete(`/meals/${id}`),

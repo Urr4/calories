@@ -190,9 +190,10 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
                         key={i.id}
                         size="small"
                         color="primary"
-                        variant="outlined"
+                        variant={i.estimated ? 'filled' : 'outlined'}
+                        title={i.estimated ? 'Menge geschätzt – zum Korrigieren antippen' : undefined}
                         onClick={() => openEdit(m.id, i)}
-                        label={`${Math.round(i.quantityG)} g ${i.name} · ${Math.round(i.calories)} kcal`}
+                        label={`${i.estimated ? '~' : ''}${Math.round(i.quantityG)} g ${i.name} · ${Math.round(i.calories)} kcal`}
                       />
                     ))}
                   </Box>

@@ -25,6 +25,7 @@ function mealToApi(meal, items) {
       id: i.id,
       name: i.name,
       quantityG: i.quantity_g,
+      estimated: !!i.estimated,
       calories: i.calories,
       saltG: i.salt_g,
       proteinG: i.protein_g,
@@ -74,6 +75,8 @@ router.post('/parse', async (req, res) => {
         return {
           name: ing ? ing.name : i.name,
           quantityG: i.quantityG,
+          // Without any number in the text every amount is a guess.
+          estimated: i.estimated || !/\d/.test(text),
           ingredient: ing ? ingredientToApi(ing) : null,
         };
       }),
@@ -104,6 +107,7 @@ router.post('/', (req, res) => {
       ingredientId: ing.id,
       name: ing.name,
       quantityG: q,
+      estimated: item.estimated === true,
       calories: ing.calories_per_100g * f,
       salt_g: ing.salt_per_100g * f,
       protein_g: ing.protein_per_100g * f,
@@ -122,9 +126,9 @@ router.post('/', (req, res) => {
   for (const r of rows) {
     db.run(
       `INSERT INTO meal_items (id, meal_id, ingredient_id, name, quantity_g, calories, salt_g,
-         protein_g, carbs_g, fat_g) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         protein_g, carbs_g, fat_g, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [r.id, mealId, r.ingredientId, r.name, r.quantityG, r.calories, r.salt_g, r.protein_g,
-        r.carbs_g, r.fat_g]
+        r.carbs_g, r.fat_g, r.estimated ? 1 : 0]
     );
   }
   const meal = db.get('SELECT * FROM meals WHERE id = ?', [mealId]);
@@ -155,8 +159,8 @@ router.post('/:id/copy', (req, res) => {
   for (const i of db.all('SELECT * FROM meal_items WHERE meal_id = ?', [meal.id])) {
     db.run(
       `INSERT INTO meal_items (id, meal_id, ingredient_id, name, quantity_g, calories, salt_g,
-         protein_g, carbs_g, fat_g) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [db.newId(), newId, i.ingredient_id, i.name, i.quantity_g, i.calories, i.salt_g, i.protein_g, i.carbs_g, i.fat_g]
+         protein_g, carbs_g, fat_g, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [db.newId(), newId, i.ingredient_id, i.name, i.quantity_g, i.calories, i.salt_g, i.protein_g, i.carbs_g, i.fat_g, i.estimated]
     );
   }
   res.status(201).json(mealToApi(db.get('SELECT * FROM meals WHERE id = ?', [newId]), db.all('SELECT * FROM meal_items WHERE meal_id = ?', [newId])));
@@ -187,7 +191,7 @@ router.put('/:id/items/:itemId', (req, res) => {
   const ing = item.quantity_g > 0 ? null : db.get('SELECT * FROM ingredients WHERE id = ?', [item.ingredient_id]);
   const scaled = (k, per100) => (ing ? ing[per100] * (q / 100) : item[k] * f);
   db.run(
-    `UPDATE meal_items SET quantity_g = ?, calories = ?, salt_g = ?, protein_g = ?, carbs_g = ?, fat_g = ? WHERE id = ?`,
+    `UPDATE meal_items SET estimated = 0, quantity_g = ?, calories = ?, salt_g = ?, protein_g = ?, carbs_g = ?, fat_g = ? WHERE id = ?`,
     [q, scaled('calories', 'calories_per_100g'), scaled('salt_g', 'salt_per_100g'),
       scaled('protein_g', 'protein_per_100g'), scaled('carbs_g', 'carbs_per_100g'),
       scaled('fat_g', 'fat_per_100g'), item.id]

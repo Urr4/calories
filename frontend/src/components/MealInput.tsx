@@ -68,11 +68,11 @@ export default function MealInput({ date, onSaved }: Props) {
       const meal = await mealsApi.create({
         date,
         text: p.text,
-        items: p.items.map((i) => ({ ingredientId: (i.ingredient as Ingredient).id, quantityG: i.quantityG })),
+        items: p.items.map((i) => ({ ingredientId: (i.ingredient as Ingredient).id, quantityG: i.quantityG, estimated: i.estimated })),
       });
       setText('');
       reset();
-      setSavedInfo(`Eingetragen: ${meal.items.map((i) => `${Math.round(i.quantityG)} g ${i.name}`).join(', ')}`);
+      setSavedInfo(`Eingetragen: ${meal.items.map((i) => `${i.estimated ? '~' : ''}${Math.round(i.quantityG)} g ${i.name}`).join(', ')}${meal.items.some((i) => i.estimated) ? ' (~ = Menge geschätzt)' : ''}`);
       onSaved(meal);
     } catch (err) {
       reset();

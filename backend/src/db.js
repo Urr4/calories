@@ -70,6 +70,11 @@ function migrate() {
     _db.exec('ALTER TABLE meals ADD COLUMN portion REAL NOT NULL DEFAULT 1');
   }
 
+  const itemCols = all('PRAGMA table_info(meal_items)').map((c) => c.name);
+  if (itemCols.length && !itemCols.includes('estimated')) {
+    _db.exec('ALTER TABLE meal_items ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0');
+  }
+
   createIngredientsTable();
 
   _db.exec(`
@@ -106,7 +111,8 @@ function migrate() {
       salt_g        REAL NOT NULL DEFAULT 0,
       protein_g     REAL NOT NULL DEFAULT 0,
       carbs_g       REAL NOT NULL DEFAULT 0,
-      fat_g         REAL NOT NULL DEFAULT 0
+      fat_g         REAL NOT NULL DEFAULT 0,
+      estimated     INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_meals_date ON meals(entry_date);
