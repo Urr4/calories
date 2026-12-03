@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const ollama = require('../ollama');
+const websearch = require('../websearch');
 const { nameKey } = require('../util');
 const { toApi: ingredientToApi } = require('./ingredients');
 
@@ -39,6 +40,23 @@ router.post('/warmup', (req, res) => {
   res.status(202).end();
 });
 
+// A multi-part dish without any number ("Gyrosteller (Gyros, Reis, Zaziki)") has
+// no portions to read, so the model has to estimate them; typical portion sizes
+// from a web search help it. Failures are ignored, the model then estimates alone.
+async function portionHints(text) {
+  if (/\d/.test(text) || (!/[,(]|\bund\b|\bmit\b/i.test(text) && text.split(/\s+/).length < 3)) return [];
+  try {
+    const hits = await Promise.race([
+      websearch.search(`${text} Portion Gramm Gewicht Zutaten Menge pro Person`, 4),
+      new Promise((resolve) => setTimeout(() => resolve([]), 6000)),
+    ]);
+    return hits.map((h) => ({ title: h.title.slice(0, 80), snippet: h.snippet.slice(0, 250) }));
+  } catch (err) {
+    console.warn(`[portion-hints] web search failed: ${err.message}`);
+    return [];
+  }
+}
+
 // Runs the LLM over the free text and splits the result into ingredients we
 // already know (a barcode decision exists) and ones that still need a scan.
 router.post('/parse', async (req, res) => {
@@ -47,7 +65,8 @@ router.post('/parse', async (req, res) => {
 
   try {
     const known = db.all('SELECT * FROM ingredients ORDER BY name');
-    const items = await ollama.extractIngredients(text, known.map((k) => k.name));
+    const hints = await portionHints(text);
+    const items = await ollama.extractIngredients(text, known.map((k) => k.name), hints);
     const byKey = new Map(known.map((k) => [k.name_key, k]));
     res.json({
       items: items.map((i) => {
