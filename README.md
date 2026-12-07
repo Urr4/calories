@@ -46,8 +46,37 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Abweichungen aus, die letzten Korrekturen gehen zusätzlich als Beispiele in den
   Prompt. Fotos werden nicht gespeichert. Die Genauigkeit steigt erst nach
   einigen Korrekturen je Zutat spürbar.
+- **PC/Ollama aus der App starten**: Ist Ollama nicht erreichbar, zeigt die App
+  einen Hinweis. PC aus → „PC starten“ (Wake-on-LAN vom Pi); PC an, Ollama aus →
+  „Ollama starten“ (Start-Helfer auf dem PC). Nur Starten, kein Herunterfahren.
+  Einrichtung: siehe unten.
 - **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).
+
+## PC/Ollama aus der App starten (Einrichtung)
+
+1. **MAC-Adresse** am Windows-PC: `ipconfig /all` → Abschnitt „Ethernet-Adapter
+   Ethernet“ (LAN-Karte, nicht WLAN/Bluetooth/vEthernet) → „Physische Adresse“.
+2. **Wake-on-LAN aktivieren**: BIOS („Wake on LAN“ / „Power On By PCI-E“), im
+   Geräte-Manager beim Netzwerkadapter → Energieverwaltung „Magic Packet“
+   erlauben; Windows-Schnellstart deaktivieren.
+3. **Start-Helfer** `tools/ollama-launcher.ps1` auf den PC kopieren, daneben eine
+   Datei `ollama-launcher.token` mit einem zufälligen Token (≥ 16 Zeichen) anlegen.
+   Einmalig als Administrator `netsh http add urlacl url=http://+:11435/ user=<Benutzer>`
+   und Firewall-Regel für TCP 11434 und 11435 nur im lokalen Netz.
+   Als Aufgabe „Beim Systemstart“ unter deinem Benutzer ausführen
+   (`powershell -ExecutionPolicy Bypass -File ...\ollama-launcher.ps1`); alternativ
+   Autologin einrichten. Der Helfer startet beim Boot auch gleich Ollama
+   (`OLLAMA_HOST=0.0.0.0`) und startet ausschließlich `ollama serve`.
+4. In der App: Zahnrad → „Ollama (URL, PC-Start)“ → MAC, Helfer-URL
+   (Standard `http://<ollama-host>:11435`) und dasselbe Token eintragen.
+   Alternativ per Env: `WOL_MAC`, `WOL_BROADCAST`, `OLLAMA_LAUNCHER_URL`,
+   `OLLAMA_LAUNCHER_TOKEN`.
+
+Hinweis: Das Magic Packet ist ein UDP-Broadcast. Aus einem Docker-Swarm-Container
+erreicht er das LAN ggf. nicht; dann als Broadcast-Adresse den Directed-Broadcast
+des Netzes (z. B. `192.168.178.255`) eintragen oder einen Sender mit
+Host-Netzwerk verwenden. Das lässt sich nur im echten Netz prüfen.
 
 ## Tech-Stack
 

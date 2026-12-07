@@ -89,9 +89,33 @@ export const offConfigApi = {
   remove: () => api.delete('/off-config'),
 };
 
+export interface OllamaConfig {
+  url: string;
+  mac: string;
+  broadcast: string;
+  launcherUrl: string;
+  tokenSet: boolean;
+}
+
 export const ollamaConfigApi = {
-  get: () => api.get<{ url: string }>('/ollama-config').then((r) => r.data),
-  save: (url: string) => api.put<{ url: string }>('/ollama-config', { url }).then((r) => r.data),
+  get: () => api.get<OllamaConfig>('/ollama-config').then((r) => r.data),
+  // launcherToken: empty keeps the stored token.
+  save: (c: Omit<OllamaConfig, 'tokenSet'> & { launcherToken?: string }) =>
+    api.put<OllamaConfig>('/ollama-config', c).then((r) => r.data),
+};
+
+export type OllamaState = 'online' | 'ollama_stopped' | 'pc_off';
+
+export interface OllamaStatus {
+  state: OllamaState;
+  wakeConfigured: boolean;
+  launcherConfigured: boolean;
+}
+
+export const ollamaStatusApi = {
+  get: () => api.get<OllamaStatus>('/ollama-status').then((r) => r.data),
+  start: () => api.post('/ollama-status/start'),
+  wake: () => api.post('/ollama-status/wake'),
 };
 
 export const weightsApi = {

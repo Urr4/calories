@@ -30,6 +30,7 @@ import ProfileConfigDialog from './components/ProfileConfigDialog';
 import TargetsDialog from './components/TargetsDialog';
 import OffConfigDialog from './components/OffConfigDialog';
 import OllamaConfigDialog from './components/OllamaConfigDialog';
+import OllamaStatusBanner from './components/OllamaStatusBanner';
 
 const DEFAULT_TARGETS: Targets = {
   min: { calories: 1600, saltG: 4.8, proteinG: 64, fatG: 56, carbsG: 200 },
@@ -47,6 +48,7 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const [ollamaOpen, setOllamaOpen] = useState(false);
+  const [ollamaRefresh, setOllamaRefresh] = useState(0);
 
   useEffect(() => {
     targetsApi.get().then(setTargets);
@@ -73,13 +75,14 @@ export default function App() {
               Open Food Facts Zugang
             </MenuItem>
             <MenuItem onClick={() => { setMenuAnchor(null); setOllamaOpen(true); }}>
-              Ollama URL
+              Ollama (URL, PC-Start)
             </MenuItem>
           </Menu>
         </Toolbar>
       </AppBar>
 
       <Box sx={{ pb: 10, maxWidth: 720, mx: 'auto' }}>
+        <OllamaStatusBanner refreshKey={ollamaRefresh} />
         {tab === 'day' ? (
           <DayPage date={date} onDateChange={setDate} targets={targets} />
         ) : tab === 'period' ? (
@@ -113,7 +116,7 @@ export default function App() {
         onSaved={setProfile}
       />
       <OffConfigDialog open={offOpen} onClose={() => setOffOpen(false)} />
-      <OllamaConfigDialog open={ollamaOpen} onClose={() => setOllamaOpen(false)} />
+      <OllamaConfigDialog open={ollamaOpen} onClose={() => setOllamaOpen(false)} onSaved={() => setOllamaRefresh((n) => n + 1)} />
     </ThemeProvider>
   );
 }
