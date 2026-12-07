@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type {
   BarcodeProduct,
-  DayStats, Ingredient, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, Profile, Targets,
+  DayStats, Ingredient, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, PlateEstimate, PlateFeedbackRow, Profile, Targets,
   UsdaCandidate, WebCandidate, WeightEntry,
 } from '../types';
 
@@ -105,4 +105,12 @@ export const profileApi = {
   get: () => api.get<Profile>('/profile').then((r) => r.data),
   save: (p: Omit<Profile, 'currentWeightKg'>) => api.put<Profile>('/profile', p).then((r) => r.data),
   needs: () => api.get<NutrientNeeds>('/profile/needs').then((r) => r.data),
+};
+
+export const plateApi = {
+  // Image as base64 data URL (JPEG), plate diameter in cm as size reference.
+  estimate: (image: string, plateCm: number) =>
+    api.post<PlateEstimate>('/plate/estimate', { image, plateCm }, { timeout: 180000 }).then((r) => r.data),
+  feedback: (estimateId: string, items: PlateFeedbackRow[]) =>
+    api.post(`/plate/${estimateId}/feedback`, { items }),
 };

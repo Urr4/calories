@@ -35,6 +35,17 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   „Nährstoffbedarf prüfen“ (Mifflin-St-Jeor × Aktivität − Defizit fürs
   Abnehmziel; Eiweiß 1,6 g/kg, Fett 25 %). Geburtsdatum, Größe, Aktivität und
   Abnehmziel unter Zahnrad → „Ich-Config“.
+- **Teller-Foto**: Im Eintragen-Modus „Foto“ ein Bild des Tellers aufnehmen;
+  ein Vision-Modell (`OLLAMA_VISION_MODEL`, Standard `qwen2.5vl:7b`, auf dem
+  Ollama-Server per `ollama pull qwen2.5vl:7b` installieren) erkennt Zutaten/
+  Gerichte und schätzt Gramm (keine Kalorien; Tellerdurchmesser als
+  Größenreferenz). Die Liste lässt sich korrigieren (Name, Menge, entfernen,
+  ergänzen) und wird danach wie eine normale Mahlzeit eingetragen. Die
+  Korrekturen werden gespeichert: je Zutat gleicht ein Korrekturfaktor (Median
+  der letzten 10 Korrekturen, ab 3, begrenzt auf 0,5–2) systematische
+  Abweichungen aus, die letzten Korrekturen gehen zusätzlich als Beispiele in den
+  Prompt. Fotos werden nicht gespeichert. Die Genauigkeit steigt erst nach
+  einigen Korrekturen je Zutat spürbar.
 - **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).
 

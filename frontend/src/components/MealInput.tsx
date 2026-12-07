@@ -3,11 +3,24 @@ import {
   Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Snackbar, Stack, TextField, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
-import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem } from '../types';
+import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
+import { errorMessage, ingredientsApi, mealsApi, plateApi } from '../api/client';
+import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem, PlateEstimate, PlateFeedbackRow } from '../types';
 import BarcodeScanDialog from './BarcodeScanDialog';
 import BarcodeConfirmDialog from './BarcodeConfirmDialog';
 import IngredientPickerDialog from './IngredientPickerDialog';
+import PlateReviewDialog, { type ReviewedRow } from './PlateReviewDialog';
+
+// Downscales a photo so the upload stays small (max 1024 px, JPEG).
+async function resizeImage(file: File, max = 1024): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
 
 interface Pending {
   text: string;
@@ -35,7 +48,10 @@ interface Props {
 // USDA or manual values), then the meal is saved.
 export default function MealInput({ date, onSaved }: Props) {
   const [text, setText] = useState('');
-  const [mode, setMode] = useState<'ingredients' | 'dish'>('ingredients');
+  const [mode, setMode] = useState<'ingredients' | 'dish' | 'photo'>('ingredients');
+  const [plateCm, setPlateCm] = useState('26');
+  const [plate, setPlate] = useState<PlateEstimate | null>(null);
+  const [plateKnown, setPlateKnown] = useState<Ingredient[]>([]);
   const [portionG, setPortionG] = useState('400');
   const [product, setProduct] = useState<BarcodeProduct | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,6 +125,38 @@ export default function MealInput({ date, onSaved }: Props) {
       setBusy(false);
       setError(errorMessage(err, 'Analyse fehlgeschlagen.'));
     }
+  };
+
+  const choosePhoto = async (file: File | undefined) => {
+    if (!file || busy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const [image, known] = await Promise.all([resizeImage(file), ingredientsApi.list('', 'ingredient')]);
+      setPlateKnown(known);
+      setPlate(await plateApi.estimate(image, Number(plateCm.replace(',', '.')) || 26));
+    } catch (err) {
+      setError(errorMessage(err, 'Foto konnte nicht ausgewertet werden.'));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  // Sends the corrections back (best effort) and enters the reviewed list like a normal meal.
+  const confirmPlate = async (reviewed: ReviewedRow[], feedback: PlateFeedbackRow[]) => {
+    if (!plate) return;
+    const estimateId = plate.estimateId;
+    const byName = new Map(plateKnown.map((k) => [k.name.toLowerCase(), k]));
+    const items: ParsedItem[] = reviewed.map((r) => {
+      const ing = byName.get(r.name.toLowerCase()) ?? null;
+      return { name: ing ? ing.name : r.name, quantityG: r.quantityG, estimated: true, ingredient: ing };
+    });
+    const text = `Teller (Foto): ${reviewed.map((r) => `${Math.round(r.quantityG)} g ${r.name}`).join(', ')}`;
+    setPlate(null);
+    plateApi.feedback(estimateId, feedback).catch(() => {});
+    await proceed({ text, items, kind: 'ingredients' });
   };
 
   const dishPortion = Number(portionG.replace(',', '.'));
@@ -224,8 +272,40 @@ export default function MealInput({ date, onSaved }: Props) {
         >
           <ToggleButton value="ingredients">Zutatenliste</ToggleButton>
           <ToggleButton value="dish">Gericht</ToggleButton>
+          <ToggleButton value="photo">Foto</ToggleButton>
         </ToggleButtonGroup>
-        {mode === 'dish' ? (
+        {mode === 'photo' ? (
+          <>
+            <TextField
+              size="small"
+              label="Tellerdurchmesser (cm)"
+              value={plateCm}
+              onChange={(e) => setPlateCm(e.target.value)}
+              helperText="Dient als Größenreferenz für die Mengenschätzung"
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+              disabled={busy || !!pending}
+            />
+            <Button
+              variant="contained"
+              size="large"
+              component="label"
+              disabled={busy || !!pending}
+              startIcon={busy && !pending ? <CircularProgress size={18} color="inherit" /> : <PhotoCameraIcon />}
+            >
+              {busy && !pending ? 'Teller wird ausgewertet …' : 'Teller fotografieren'}
+              <input
+                hidden
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => {
+                  void choosePhoto(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </Button>
+          </>
+        ) : mode === 'dish' ? (
           <>
             <TextField
               label="Welches Gericht hast du gegessen?"
@@ -327,6 +407,15 @@ export default function MealInput({ date, onSaved }: Props) {
           </Button>
         )}
       </Stack>
+      {plate && (
+        <PlateReviewDialog
+          estimate={plate}
+          known={plateKnown}
+          busy={busy}
+          onConfirm={confirmPlate}
+          onClose={() => setPlate(null)}
+        />
+      )}
       {current && !scanning && (
         <IngredientPickerDialog
           key={current.name}

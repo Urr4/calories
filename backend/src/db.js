@@ -112,6 +112,25 @@ function migrate() {
       kind       TEXT NOT NULL DEFAULT 'ingredients'
     );
 
+    -- Plate photo estimates and what the user corrected afterwards; the
+    -- corrections feed back into later estimates (see routes/plate.js).
+    CREATE TABLE IF NOT EXISTS plate_estimates (
+      id         TEXT PRIMARY KEY,
+      plate_cm   REAL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      reviewed   INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS plate_estimate_items (
+      id            TEXT PRIMARY KEY,
+      estimate_id   TEXT NOT NULL REFERENCES plate_estimates(id) ON DELETE CASCADE,
+      orig_name     TEXT,
+      orig_name_key TEXT,
+      estimated_g   REAL,
+      final_name    TEXT,
+      final_g       REAL
+    );
+    CREATE INDEX IF NOT EXISTS idx_plate_items_key ON plate_estimate_items(orig_name_key);
+
     CREATE TABLE IF NOT EXISTS weights (
       id         TEXT PRIMARY KEY,
       entry_date TEXT NOT NULL,

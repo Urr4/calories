@@ -22,13 +22,14 @@ async function main() {
   await db.initDb(DB_PATH);
 
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' }));
 
   app.use('/api/ingredients', require('./routes/ingredients'));
   app.use('/api/meals', require('./routes/meals'));
   app.use('/api/stats', require('./routes/stats'));
   app.use('/api/ollama-config', require('./routes/ollama-config'));
   app.use('/api/targets', require('./routes/targets'));
+  app.use('/api/plate', require('./routes/plate'));
   app.use('/api/weights', require('./routes/weights'));
   app.use('/api/profile', require('./routes/profile'));
   app.use('/api/off-config', require('./routes/off-config'));

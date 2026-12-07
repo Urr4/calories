@@ -74,6 +74,27 @@ export interface ParsedItem {
   ingredient: Ingredient | null;
 }
 
+export interface PlateItem {
+  name: string;
+  rawG: number;
+  quantityG: number;
+  adjusted: boolean;
+  ingredient: Ingredient | null;
+}
+
+export interface PlateEstimate {
+  estimateId: string;
+  items: PlateItem[];
+}
+
+export interface PlateFeedbackRow {
+  origName?: string;
+  rawG?: number;
+  name: string;
+  quantityG: number;
+  removed?: boolean;
+}
+
 export interface Nutrients {
   calories: number;
   saltG: number;
