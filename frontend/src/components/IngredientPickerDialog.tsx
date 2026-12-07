@@ -20,10 +20,11 @@ import {
   Typography,
 } from '@mui/material';
 import { errorMessage, ingredientsApi } from '../api/client';
-import type { Ingredient, OffCandidate, UsdaCandidate, WebCandidate } from '../types';
+import type { Ingredient, IngredientKind, OffCandidate, UsdaCandidate, WebCandidate } from '../types';
 
 interface Props {
   ingredientName: string;
+  kind?: IngredientKind;
   onResolved: (ingredient: Ingredient) => void;
   onScan: () => void;
   onClose: () => void;
@@ -55,8 +56,10 @@ function offNutrition(c: OffCandidate): string {
   return parts.length ? `${parts.join(' · ')} je 100 g` : 'Keine Nährwerte hinterlegt';
 }
 
-export default function IngredientPickerDialog({ ingredientName, onResolved, onScan, onClose }: Props) {
-  const [tab, setTab] = useState(0);
+export default function IngredientPickerDialog({ ingredientName, kind = 'ingredient', onResolved, onScan, onClose }: Props) {
+  const isDish = kind === 'dish';
+  // For a dish the online estimate (Manuell tab) is the natural first step.
+  const [tab, setTab] = useState(isDish ? 1 : 0);
   const [query, setQuery] = useState(ingredientName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,12 +97,12 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
   };
 
   const pickOff = (c: OffCandidate) =>
-    run(async () => onResolved(await ingredientsApi.resolve(ingredientName, c.barcode)), 'Produkt konnte nicht geladen werden.');
+    run(async () => onResolved(await ingredientsApi.resolve(ingredientName, c.barcode, kind)), 'Produkt konnte nicht geladen werden.');
 
   const pickUsda = (c: UsdaCandidate) =>
     run(
       async () =>
-        onResolved(await ingredientsApi.save(ingredientName, { ...c, source: 'usda', productName: c.originalName })),
+        onResolved(await ingredientsApi.save(ingredientName, { ...c, source: 'usda', productName: c.originalName, kind })),
       'Speichern fehlgeschlagen.'
     );
 
@@ -126,19 +129,19 @@ export default function IngredientPickerDialog({ ingredientName, onResolved, onS
         await ingredientsApi.save(
           ingredientName,
           unchanged
-            ? { ...manualValues, source: 'web', sourceId: webSource.sourceId, productName: webSource.sources[0]?.title }
-            : { ...manualValues, source: 'manual' }
+            ? { ...manualValues, source: 'web', sourceId: webSource.sourceId, productName: webSource.sources[0]?.title, kind }
+            : { ...manualValues, source: 'manual', kind }
         )
       );
     }, 'Speichern fehlgeschlagen.');
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Nährwerte für „{ingredientName}“</DialogTitle>
+      <DialogTitle>Nährwerte für {isDish ? 'Gericht ' : ''}„{ingredientName}“</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           „{ingredientName}“ ist noch nicht gespeichert. Die Auswahl wird gemerkt, beim nächsten Mal
-          wird nichts mehr gefragt.
+          wird nichts mehr gefragt.{isDish && ' Tipp: „Werte schätzen“ ermittelt die Nährwerte online.'}
         </Typography>
         <Tabs value={tab} onChange={(_, v) => { setTab(v); setError(null); }} variant="fullWidth" sx={{ mb: 2 }}>
           <Tab label="Suchen" />

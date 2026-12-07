@@ -16,14 +16,17 @@ import {
 import TodayIcon from '@mui/icons-material/Today';
 import DateRangeIcon from '@mui/icons-material/DateRange';
 import KitchenIcon from '@mui/icons-material/Kitchen';
+import PersonIcon from '@mui/icons-material/Person';
 import SettingsIcon from '@mui/icons-material/Settings';
 import theme from './theme';
-import { targetsApi } from './api/client';
+import { profileApi, targetsApi } from './api/client';
 import { toDateString } from './dates';
-import type { Targets } from './types';
+import type { Profile, Targets } from './types';
 import DayPage from './pages/DayPage';
 import PeriodPage from './pages/PeriodPage';
 import IngredientsPage from './pages/IngredientsPage';
+import ProfilePage from './pages/ProfilePage';
+import ProfileConfigDialog from './components/ProfileConfigDialog';
 import TargetsDialog from './components/TargetsDialog';
 import OffConfigDialog from './components/OffConfigDialog';
 import OllamaConfigDialog from './components/OllamaConfigDialog';
@@ -35,16 +38,19 @@ const DEFAULT_TARGETS: Targets = {
 };
 
 export default function App() {
-  const [tab, setTab] = useState<'day' | 'period' | 'ingredients'>('day');
+  const [tab, setTab] = useState<'day' | 'period' | 'ingredients' | 'me'>('day');
   const [date, setDate] = useState(toDateString(new Date()));
   const [targets, setTargets] = useState<Targets>(DEFAULT_TARGETS);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [targetsOpen, setTargetsOpen] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const [ollamaOpen, setOllamaOpen] = useState(false);
 
   useEffect(() => {
     targetsApi.get().then(setTargets);
+    profileApi.get().then(setProfile).catch(() => {});
   }, []);
 
   return (
@@ -59,6 +65,9 @@ export default function App() {
           <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
             <MenuItem onClick={() => { setMenuAnchor(null); setTargetsOpen(true); }}>
               Soll-Mengen
+            </MenuItem>
+            <MenuItem onClick={() => { setMenuAnchor(null); setProfileOpen(true); }}>
+              Ich-Config
             </MenuItem>
             <MenuItem onClick={() => { setMenuAnchor(null); setOffOpen(true); }}>
               Open Food Facts Zugang
@@ -75,8 +84,10 @@ export default function App() {
           <DayPage date={date} onDateChange={setDate} targets={targets} />
         ) : tab === 'period' ? (
           <PeriodPage />
-        ) : (
+        ) : tab === 'ingredients' ? (
           <IngredientsPage />
+        ) : (
+          <ProfilePage profile={profile} onWeightChanged={() => profileApi.get().then(setProfile)} />
         )}
       </Box>
 
@@ -85,6 +96,7 @@ export default function App() {
           <BottomNavigationAction label="Tag" value="day" icon={<TodayIcon />} />
           <BottomNavigationAction label="Zeitraum" value="period" icon={<DateRangeIcon />} />
           <BottomNavigationAction label="Zutaten" value="ingredients" icon={<KitchenIcon />} />
+          <BottomNavigationAction label="Ich" value="me" icon={<PersonIcon />} />
         </BottomNavigation>
       </Paper>
 
@@ -93,6 +105,12 @@ export default function App() {
         targets={targets}
         onClose={() => setTargetsOpen(false)}
         onSaved={setTargets}
+      />
+      <ProfileConfigDialog
+        open={profileOpen}
+        profile={profile}
+        onClose={() => setProfileOpen(false)}
+        onSaved={setProfile}
       />
       <OffConfigDialog open={offOpen} onClose={() => setOffOpen(false)} />
       <OllamaConfigDialog open={ollamaOpen} onClose={() => setOllamaOpen(false)} />

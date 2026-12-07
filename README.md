@@ -23,6 +23,18 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Soll/Ist-Graph für Kalorien, Salz, Fett und Eiweiß.
 - **Zeitraum-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
   wählbaren Zeitraum.
+- **Zutatenliste oder Gericht**: Ein Schalter beim Eintragen unterscheidet
+  Zutatenliste (Zerlegung in Zutaten wie oben) und fertiges Gericht. Ein Gericht
+  wird als Ganzes (auch in anderer Schreibweise, per LLM) in der eigenen DB
+  gesucht; unbekannte Gerichte werden online geschätzt oder manuell erfasst und
+  mit eigenen Nährwerten gespeichert (selbst gekocht ≠ Pommesbude).
+- **Zutaten neu erfassen**: In der Zutatenliste öffnet „Neu erfassen“ den
+  Suchen/Scan/Schätzen/Manuell-Dialog erneut und ersetzt die gespeicherten Werte.
+- **Reiter „Ich“**: Gewicht in kg tracken (Start 121 kg), Liniendiagramm der
+  letzten 10 Messungen oder eines wählbaren Zeitraums, Button
+  „Nährstoffbedarf prüfen“ (Mifflin-St-Jeor × Aktivität − Defizit fürs
+  Abnehmziel; Eiweiß 1,6 g/kg, Fett 25 %). Geburtsdatum, Größe, Aktivität und
+  Abnehmziel unter Zahnrad → „Ich-Config“.
 - **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).
 

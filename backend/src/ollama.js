@@ -149,6 +149,26 @@ async function translate(texts, from, to) {
   }
 }
 
+// Finds the stored dish name that is the same dish as `text` (other spelling,
+// word order, article ...). Returns null if none of the names is the same dish.
+async function matchDish(text, names) {
+  const content = await chat('match-dish', {
+    messages: [
+      {
+        role: 'system',
+        content: 'Du prüfst, ob ein eingegebenes Gericht dasselbe Gericht ist wie eines aus einer Liste bekannter Gerichte (andere Schreibweise, Wortreihenfolge, Tippfehler). Ein selbst gekochtes Gericht ist NICHT dasselbe wie ein Restaurant-/Imbiss-Gericht, wenn das aus dem Namen hervorgeht. Antworte ausschließlich mit JSON der Form {"match":"<exakter Name aus der Liste>"} oder {"match":null}, wenn keines dasselbe Gericht ist.',
+      },
+      { role: 'user', content: `Eingabe: ${text}\n\nBekannte Gerichte:\n${names.map((n) => `- ${n}`).join('\n')}` },
+    ],
+  }, 30000);
+  try {
+    const match = JSON.parse(content)?.match;
+    return typeof match === 'string' && names.includes(match) ? match : null;
+  } catch {
+    return null;
+  }
+}
+
 const NUTRITION_PROMPT = `Du bestimmst die durchschnittlichen Nährwerte je 100 g eines Lebensmittels anhand von Web-Suchergebnissen.
 Antworte ausschließlich mit JSON der Form {"calories":0,"protein":0,"fat":0,"carbs":0,"salt":0}.
 Regeln:
@@ -213,4 +233,4 @@ function parseItems(content) {
   return items;
 }
 
-module.exports = { warmUp, extractIngredients, estimateNutrition, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };
+module.exports = { warmUp, extractIngredients, matchDish, estimateNutrition, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

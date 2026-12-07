@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../db');
 const ollama = require('../ollama');
 const websearch = require('../websearch');
-const { nameKey } = require('../util');
+const { nameKey, keyFor } = require('../util');
 const { toApi: ingredientToApi } = require('./ingredients');
 
 const router = express.Router();
@@ -16,6 +16,7 @@ function mealToApi(meal, items) {
     text: meal.text,
     createdAt: meal.created_at,
     portion: meal.portion ?? 1,
+    kind: meal.kind ?? 'ingredients',
     calories: meal.calories,
     saltG: meal.salt_g,
     proteinG: meal.protein_g,
@@ -65,7 +66,7 @@ router.post('/parse', async (req, res) => {
   if (!text) return res.status(400).json({ error: 'text erforderlich' });
 
   try {
-    const known = db.all('SELECT * FROM ingredients ORDER BY name');
+    const known = db.all("SELECT * FROM ingredients WHERE kind = 'ingredient' ORDER BY name");
     const hints = await portionHints(text);
     const items = await ollama.extractIngredients(text, known.map((k) => k.name), hints);
     const byKey = new Map(known.map((k) => [k.name_key, k]));
@@ -87,9 +88,31 @@ router.post('/parse', async (req, res) => {
   }
 });
 
+// Dish mode: finds an already stored dish for the text (same name or another
+// spelling of it, decided by the LLM). Returns { dish: null } if none is known,
+// the client then offers to look up the nutrition values.
+router.post('/dish-lookup', async (req, res) => {
+  const text = String(req.body.text ?? '').trim();
+  if (!text) return res.status(400).json({ error: 'text erforderlich' });
+  const dishes = db.all("SELECT * FROM ingredients WHERE kind = 'dish' ORDER BY name");
+  const exact = dishes.find((d) => d.name_key === keyFor(text, 'dish'));
+  if (exact) return res.json({ name: exact.name, dish: ingredientToApi(exact) });
+  if (!dishes.length) return res.json({ name: text, dish: null });
+  try {
+    const match = await ollama.matchDish(text, dishes.map((d) => d.name));
+    const found = match && dishes.find((d) => d.name === match);
+    res.json({ name: found ? found.name : text, dish: found ? ingredientToApi(found) : null });
+  } catch (err) {
+    // Without the LLM only exact matches are possible; the user can still look the dish up.
+    console.warn(`[dish-lookup] matching failed: ${err.message}`);
+    res.json({ name: text, dish: null });
+  }
+});
+
 // Saves a meal; nutrition is computed from the stored per-100g values.
 router.post('/', (req, res) => {
   const { date, text, items } = req.body;
+  const kind = req.body.kind === 'dish' ? 'dish' : 'ingredients';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || !text || !Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'date, text und items erforderlich' });
   }
@@ -119,9 +142,9 @@ router.post('/', (req, res) => {
 
   const mealId = db.newId();
   db.run(
-    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [mealId, date, String(text), ...NUTRIENTS.map(total)]
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [mealId, date, String(text), ...NUTRIENTS.map(total), kind]
   );
   for (const r of rows) {
     db.run(
@@ -152,9 +175,9 @@ router.post('/:id/copy', (req, res) => {
   if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
   const newId = db.newId();
   db.run(
-    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, portion)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k]), meal.portion]
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, portion, kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k]), meal.portion, meal.kind]
   );
   for (const i of db.all('SELECT * FROM meal_items WHERE meal_id = ?', [meal.id])) {
     db.run(

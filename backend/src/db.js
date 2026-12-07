@@ -30,7 +30,8 @@ function createIngredientsTable(table = 'ingredients') {
       fat_per_100g      REAL NOT NULL DEFAULT 0,
       created_at        TEXT NOT NULL DEFAULT (datetime('now')),
       source            TEXT NOT NULL DEFAULT 'openfoodfacts',
-      source_id         TEXT
+      source_id         TEXT,
+      kind              TEXT NOT NULL DEFAULT 'ingredient'
     );
   `);
 }
@@ -77,6 +78,15 @@ function migrate() {
 
   createIngredientsTable();
 
+  // 'dish' = a finished meal with its own nutrition values (e.g. a restaurant
+  // "Schnitzel mit Pommes"), as opposed to a plain ingredient.
+  if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'kind')) {
+    _db.exec(`ALTER TABLE ingredients ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredient'`);
+  }
+  if (mealCols.length && !mealCols.includes('kind')) {
+    _db.exec(`ALTER TABLE meals ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredients'`);
+  }
+
   _db.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
@@ -98,8 +108,17 @@ function migrate() {
       carbs_g    REAL NOT NULL DEFAULT 0,
       fat_g      REAL NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      portion    REAL NOT NULL DEFAULT 1
+      portion    REAL NOT NULL DEFAULT 1,
+      kind       TEXT NOT NULL DEFAULT 'ingredients'
     );
+
+    CREATE TABLE IF NOT EXISTS weights (
+      id         TEXT PRIMARY KEY,
+      entry_date TEXT NOT NULL,
+      weight_kg  REAL NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_weights_date ON weights(entry_date);
 
     CREATE TABLE IF NOT EXISTS meal_items (
       id            TEXT PRIMARY KEY,
@@ -132,6 +151,13 @@ function migrate() {
       updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  // Start weight of the profile ("Ich" tab).
+  if (!all('SELECT id FROM weights LIMIT 1').length) {
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    _db.run('INSERT INTO weights (id, entry_date, weight_kg) VALUES (?, ?, 121)', [newId(), date]);
+  }
   saveDb();
 }
 

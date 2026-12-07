@@ -1,7 +1,8 @@
 import axios from 'axios';
 import type {
   BarcodeProduct,
-  DayStats, Ingredient, Meal, NutrientsPer100g, OffCandidate, ParsedItem, Targets, UsdaCandidate, WebCandidate,
+  DayStats, Ingredient, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, Profile, Targets,
+  UsdaCandidate, WebCandidate, WeightEntry,
 } from '../types';
 
 const api = axios.create({ baseURL: '/api' });
@@ -14,9 +15,13 @@ export const mealsApi = {
   warmup: () => api.post('/meals/warmup').catch(() => {}),
   parse: (text: string) =>
     api.post<{ items: ParsedItem[] }>('/meals/parse', { text }).then((r) => r.data.items),
+  // Finds an already stored dish for the text (also other spellings).
+  dishLookup: (text: string) =>
+    api.post<{ name: string; dish: Ingredient | null }>('/meals/dish-lookup', { text }).then((r) => r.data),
   create: (meal: {
     date: string;
     text: string;
+    kind?: 'ingredients' | 'dish';
     items: { ingredientId: string; quantityG: number; estimated?: boolean }[];
   }) => api.post<Meal>('/meals', meal).then((r) => r.data),
   list: (date: string) => api.get<Meal[]>('/meals', { params: { date } }).then((r) => r.data),
@@ -30,13 +35,14 @@ export const mealsApi = {
 };
 
 export const ingredientsApi = {
-  list: (q = '') => api.get<Ingredient[]>('/ingredients', { params: { q } }).then((r) => r.data),
+  list: (q = '', kind?: IngredientKind) =>
+    api.get<Ingredient[]>('/ingredients', { params: { q, kind } }).then((r) => r.data),
   update: (id: string, data: NutrientsPer100g & { name: string }) =>
     api.put<Ingredient>(`/ingredients/${id}`, data).then((r) => r.data),
   remove: (id: string) => api.delete(`/ingredients/${id}`),
   // Stores the decision that `name` is the product with this barcode.
-  resolve: (name: string, barcode: string) =>
-    api.post<Ingredient>('/ingredients', { name, barcode }).then((r) => r.data),
+  resolve: (name: string, barcode: string, kind: IngredientKind = 'ingredient') =>
+    api.post<Ingredient>('/ingredients', { name, barcode, kind }).then((r) => r.data),
   // Looks up a scanned barcode without saving it.
   lookup: (barcode: string) =>
     api.get<BarcodeProduct>('/ingredients/lookup', { params: { barcode } }).then((r) => r.data),
@@ -54,6 +60,7 @@ export const ingredientsApi = {
       sourceId?: string;
       productName?: string;
       barcode?: string;
+      kind?: IngredientKind;
     }
   ) => api.post<Ingredient>('/ingredients', { name, ...data }).then((r) => r.data),
 };
@@ -85,4 +92,17 @@ export const offConfigApi = {
 export const ollamaConfigApi = {
   get: () => api.get<{ url: string }>('/ollama-config').then((r) => r.data),
   save: (url: string) => api.put<{ url: string }>('/ollama-config', { url }).then((r) => r.data),
+};
+
+export const weightsApi = {
+  // Last 10 measurements, or all measurements in from..to if given.
+  list: (range?: { from?: string; to?: string }) =>
+    api.get<WeightEntry[]>('/weights', { params: range }).then((r) => r.data),
+  add: (weightKg: number) => api.post<WeightEntry>('/weights', { weightKg }).then((r) => r.data),
+};
+
+export const profileApi = {
+  get: () => api.get<Profile>('/profile').then((r) => r.data),
+  save: (p: Omit<Profile, 'currentWeightKg'>) => api.put<Profile>('/profile', p).then((r) => r.data),
+  needs: () => api.get<NutrientNeeds>('/profile/needs').then((r) => r.data),
 };

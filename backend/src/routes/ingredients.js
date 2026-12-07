@@ -4,7 +4,7 @@ const off = require('../openfoodfacts');
 const usda = require('../usda');
 const ollama = require('../ollama');
 const websearch = require('../websearch');
-const { nameKey } = require('../util');
+const { nameKey, keyFor } = require('../util');
 
 const router = express.Router();
 
@@ -14,6 +14,7 @@ function toApi(row) {
     name: row.name,
     barcode: row.barcode,
     source: row.source,
+    kind: row.kind ?? 'ingredient',
     productName: row.product_name,
     caloriesPer100g: row.calories_per_100g,
     saltPer100g: row.salt_per_100g,
@@ -25,11 +26,18 @@ function toApi(row) {
 
 const NUTRIENT_FIELDS = ['caloriesPer100g', 'saltPer100g', 'proteinPer100g', 'carbsPer100g', 'fatPer100g'];
 
-// All stored ingredients, optionally filtered by name (?q=).
+const kindOf = (v) => (v === 'dish' ? 'dish' : 'ingredient');
+
+// All stored ingredients and dishes, optionally filtered by name (?q=) and
+// kind (?kind=ingredient|dish).
+
 router.get('/', (req, res) => {
   const q = nameKey(String(req.query.q ?? ''));
   const rows = db.all('SELECT * FROM ingredients ORDER BY name COLLATE NOCASE');
-  res.json(rows.filter((r) => r.name_key.includes(q)).map(toApi));
+  const kind = req.query.kind ? kindOf(req.query.kind) : null;
+  res.json(
+    rows.filter((r) => nameKey(r.name).includes(q) && (!kind || r.kind === kind)).map(toApi)
+  );
 });
 
 function readNutrients(body) {
@@ -53,7 +61,7 @@ router.put('/:id', (req, res) => {
   if (!name) return res.status(400).json({ error: 'name erforderlich' });
   const { values, error } = readNutrients(req.body);
   if (error) return res.status(400).json({ error });
-  const key = nameKey(name);
+  const key = keyFor(name, existing.kind);
   const clash = db.get('SELECT id FROM ingredients WHERE name_key = ? AND id <> ?', [key, existing.id]);
   if (clash) return res.status(409).json({ error: `Es gibt bereits eine Zutat „${name}“.` });
   db.run(
@@ -124,14 +132,14 @@ router.get('/search', async (req, res) => {
   }
 });
 
-function upsert(name, v) {
-  const key = nameKey(name);
+function upsert(name, v, kind = 'ingredient') {
+  const key = keyFor(name, kind);
   const existing = db.get('SELECT id FROM ingredients WHERE name_key = ?', [key]);
   const id = existing ? existing.id : db.newId();
   db.run(
     `INSERT INTO ingredients (id, name_key, name, barcode, product_name, calories_per_100g,
-       salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, source, source_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, source, source_id, kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(name_key) DO UPDATE SET
        barcode = excluded.barcode, product_name = excluded.product_name,
        calories_per_100g = excluded.calories_per_100g, salt_per_100g = excluded.salt_per_100g,
@@ -139,14 +147,15 @@ function upsert(name, v) {
        fat_per_100g = excluded.fat_per_100g, source = excluded.source,
        source_id = excluded.source_id`,
     [id, key, name, v.barcode ?? null, v.productName ?? null, v.caloriesPer100g, v.saltPer100g,
-      v.proteinPer100g, v.carbsPer100g, v.fatPer100g, v.source, v.sourceId ?? null]
+      v.proteinPer100g, v.carbsPer100g, v.fatPer100g, v.source, v.sourceId ?? null, kind]
   );
   return toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [id]));
 }
 
 // Stores the decision "ingredient <name> is this product/food" and caches its
 // nutrition values. Body is either { name, barcode } (Open Food Facts lookup)
-// or { name, source: 'usda'|'manual', sourceId?, productName?, ...nutrients }.
+// or { name, source: 'usda'|'manual', sourceId?, productName?, ...nutrients };
+// kind ('ingredient' default | 'dish') says whether name is an ingredient or a finished dish.
 router.post('/', async (req, res) => {
   const name = String(req.body.name ?? '').trim();
   if (!name) return res.status(400).json({ error: 'name erforderlich' });
@@ -158,7 +167,7 @@ router.post('/', async (req, res) => {
     const parsed = readNutrients(req.body);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
     Object.assign(v, parsed.values);
-    return res.status(201).json(upsert(name, v));
+    return res.status(201).json(upsert(name, v, kindOf(req.body.kind)));
   }
 
   const barcode = String(req.body.barcode ?? '').trim();
@@ -175,7 +184,7 @@ router.post('/', async (req, res) => {
       caloriesPer100g: product.caloriesPer100g, saltPer100g: product.saltPer100g,
       proteinPer100g: product.proteinPer100g, carbsPer100g: product.carbsPer100g,
       fatPer100g: product.fatPer100g,
-    }));
+    }, kindOf(req.body.kind)));
   } catch (err) {
     console.error('Ingredient lookup failed', err);
     res.status(502).json({ error: 'Abfrage bei Open Food Facts fehlgeschlagen.' });

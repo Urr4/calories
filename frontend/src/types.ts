@@ -1,8 +1,11 @@
+export type IngredientKind = 'ingredient' | 'dish';
+
 export interface Ingredient {
   id: string;
   name: string;
   barcode: string | null;
   source: 'openfoodfacts' | 'usda' | 'web' | 'manual';
+  kind: IngredientKind;
   productName: string | null;
   caloriesPer100g: number;
   saltPer100g: number;
@@ -92,6 +95,7 @@ export interface Meal extends Nutrients {
   text: string;
   createdAt: string;
   portion: number;
+  kind: 'ingredients' | 'dish';
   items: MealItem[];
 }
 
@@ -112,4 +116,37 @@ export interface Targets {
   min: TargetAmounts;
   ideal: TargetAmounts;
   max: TargetAmounts;
+}
+
+export interface WeightEntry {
+  id: string;
+  date: string;
+  weightKg: number;
+}
+
+export type ActivityLevel = 'none' | 'low' | 'moderate' | 'high' | 'very_high';
+
+export interface Profile {
+  birthDate: string;
+  activity: ActivityLevel;
+  heightCm: number;
+  weeklyLossKg: number;
+  currentWeightKg: number | null;
+}
+
+export interface NutrientNeeds {
+  weightKg: number;
+  ageYears: number;
+  heightCm: number;
+  activityLabel: string;
+  weeklyLossKg: number;
+  bmr: number;
+  maintenanceCalories: number;
+  dailyDeficit: number;
+  calories: number;
+  proteinG: number;
+  fatG: number;
+  carbsG: number;
+  saltG: number;
+  warnings: string[];
 }

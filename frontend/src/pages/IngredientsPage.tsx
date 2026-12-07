@@ -15,7 +15,10 @@ import {
   Typography,
 } from '@mui/material';
 import { errorMessage, ingredientsApi } from '../api/client';
-import type { Ingredient } from '../types';
+import type { BarcodeProduct, Ingredient, NutrientsPer100g } from '../types';
+import BarcodeScanDialog from '../components/BarcodeScanDialog';
+import BarcodeConfirmDialog from '../components/BarcodeConfirmDialog';
+import IngredientPickerDialog from '../components/IngredientPickerDialog';
 
 const FIELDS = [
   ['caloriesPer100g', 'kcal'],
@@ -109,12 +112,87 @@ function EditDialog({ ingredient, onClose, onChanged }: {
   );
 }
 
+// Captures an already stored ingredient again: same flow as for a new one
+// (search, barcode scan, online estimate or manual values); the result
+// replaces the stored values under the same name.
+function RecaptureFlow({ ingredient, onDone, onClose }: {
+  ingredient: Ingredient;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const [scanning, setScanning] = useState(false);
+  const [product, setProduct] = useState<BarcodeProduct | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const detected = async (barcode: string) => {
+    if (busy) return;
+    setBusy(true);
+    setScanError(null);
+    try {
+      setProduct(await ingredientsApi.lookup(barcode));
+    } catch (err) {
+      setScanError(errorMessage(err, 'Barcode konnte nicht aufgelöst werden.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = async (values: NutrientsPer100g) => {
+    if (!product || busy) return;
+    setBusy(true);
+    setScanError(null);
+    try {
+      await ingredientsApi.save(ingredient.name, {
+        ...values, source: 'openfoodfacts', sourceId: product.barcode, barcode: product.barcode,
+        productName: product.name, kind: ingredient.kind,
+      });
+      onDone();
+    } catch (err) {
+      setScanError(errorMessage(err, 'Speichern fehlgeschlagen.'));
+      setBusy(false);
+    }
+  };
+
+  if (!scanning) {
+    return (
+      <IngredientPickerDialog
+        ingredientName={ingredient.name}
+        kind={ingredient.kind}
+        onResolved={onDone}
+        onScan={() => setScanning(true)}
+        onClose={onClose}
+      />
+    );
+  }
+  return product ? (
+    <BarcodeConfirmDialog
+      product={product}
+      ingredientName={ingredient.name}
+      busy={busy}
+      error={scanError}
+      onConfirm={confirm}
+      onRescan={() => { setProduct(null); setScanError(null); }}
+    />
+  ) : (
+    <BarcodeScanDialog
+      open
+      ingredientName={ingredient.name}
+      busy={busy}
+      error={scanError}
+      onDetected={detected}
+      onClose={() => setScanning(false)}
+    />
+  );
+}
+
 // Lists the stored ingredients (searchable) so wrong values can be corrected.
 export default function IngredientsPage() {
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<Ingredient[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Ingredient | null>(null);
+  const [recapturing, setRecapturing] = useState<Ingredient | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -137,15 +215,31 @@ export default function IngredientsPage() {
         {items.length === 0 && <Typography color="text.secondary">Keine Zutaten gefunden.</Typography>}
         <List dense disablePadding>
           {items.map((i) => (
-            <ListItemButton key={i.id} onClick={() => setEditing(i)}>
-              <ListItemText
-                primary={i.name}
-                secondary={`${i.caloriesPer100g} kcal · ${i.proteinPer100g} g Eiweiß · ${i.fatPer100g} g Fett · ${i.carbsPer100g} g KH · ${i.saltPer100g} g Salz je 100 g · ${SOURCE_LABEL[i.source]}`}
-              />
-            </ListItemButton>
+            <Box key={i.id} sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>
+              <ListItemButton onClick={() => setEditing(i)}>
+                <ListItemText
+                  primary={i.kind === 'dish' ? `${i.name} (Gericht)` : i.name}
+                  secondary={`${i.caloriesPer100g} kcal · ${i.proteinPer100g} g Eiweiß · ${i.fatPer100g} g Fett · ${i.carbsPer100g} g KH · ${i.saltPer100g} g Salz je 100 g · ${SOURCE_LABEL[i.source]}`}
+                />
+              </ListItemButton>
+              <Button size="small" onClick={() => setRecapturing(i)} sx={{ ml: 1 }}>
+                Neu erfassen
+              </Button>
+            </Box>
           ))}
         </List>
       </Stack>
+      {recapturing && (
+        <RecaptureFlow
+          key={recapturing.id}
+          ingredient={recapturing}
+          onClose={() => setRecapturing(null)}
+          onDone={() => {
+            setRecapturing(null);
+            load();
+          }}
+        />
+      )}
       {editing && (
         <EditDialog
           key={editing.id}

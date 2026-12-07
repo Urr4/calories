@@ -29,6 +29,8 @@ async function main() {
   app.use('/api/stats', require('./routes/stats'));
   app.use('/api/ollama-config', require('./routes/ollama-config'));
   app.use('/api/targets', require('./routes/targets'));
+  app.use('/api/weights', require('./routes/weights'));
+  app.use('/api/profile', require('./routes/profile'));
   app.use('/api/off-config', require('./routes/off-config'));
 
   // Serve the built frontend (production/Docker image); harmless if the dist

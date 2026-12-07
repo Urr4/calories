@@ -180,7 +180,7 @@ export default function DayPage({ date, onDateChange, targets }: Props) {
             }
           >
             <ListItemText
-              primary={m.text}
+              primary={m.kind === 'dish' ? `${m.text} (Gericht)` : m.text}
               slotProps={{ secondary: { component: 'div' } }}
               secondary={
                 <>

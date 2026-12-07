@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Snackbar, Stack, TextField } from '@mui/material';
+import {
+  Alert, Autocomplete, Box, Button, CircularProgress, IconButton, Snackbar, Stack, TextField, ToggleButton, ToggleButtonGroup,
+} from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
 import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem } from '../types';
@@ -10,6 +12,7 @@ import IngredientPickerDialog from './IngredientPickerDialog';
 interface Pending {
   text: string;
   items: ParsedItem[];
+  kind: 'ingredients' | 'dish';
 }
 
 interface Row {
@@ -22,11 +25,18 @@ interface Props {
   onSaved: (meal: Meal) => void;
 }
 
+// A switch selects what is entered: an ingredient list (default) or a finished
+// dish. A dish is looked up as a whole (stored under its name with its own
+// nutrition values, so home-cooked and restaurant "Schnitzel mit Pommes" can
+// differ); if unknown, its values are estimated online or entered by hand.
+//
 // Free-text meal entry: the LLM splits the text into ingredients; each
 // ingredient not yet in our own DB is picked once (Open Food Facts, barcode,
 // USDA or manual values), then the meal is saved.
 export default function MealInput({ date, onSaved }: Props) {
   const [text, setText] = useState('');
+  const [mode, setMode] = useState<'ingredients' | 'dish'>('ingredients');
+  const [portionG, setPortionG] = useState('400');
   const [product, setProduct] = useState<BarcodeProduct | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +78,7 @@ export default function MealInput({ date, onSaved }: Props) {
       const meal = await mealsApi.create({
         date,
         text: p.text,
+        kind: p.kind,
         items: p.items.map((i) => ({ ingredientId: (i.ingredient as Ingredient).id, quantityG: i.quantityG, estimated: i.estimated })),
       });
       setText('');
@@ -92,11 +103,30 @@ export default function MealInput({ date, onSaved }: Props) {
       const items = await mealsApi.parse(text.trim());
       setBusy(false);
       inFlight.current = false;
-      await proceed({ text: text.trim(), items });
+      await proceed({ text: text.trim(), items, kind: 'ingredients' });
     } catch (err) {
       inFlight.current = false;
       setBusy(false);
       setError(errorMessage(err, 'Analyse fehlgeschlagen.'));
+    }
+  };
+
+  const dishPortion = Number(portionG.replace(',', '.'));
+
+  const submitDish = async () => {
+    if (!text.trim() || !(dishPortion > 0) || busy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const { name, dish } = await mealsApi.dishLookup(text.trim());
+      setBusy(false);
+      inFlight.current = false;
+      await proceed({ text: name, kind: 'dish', items: [{ name, quantityG: dishPortion, ingredient: dish }] });
+    } catch (err) {
+      inFlight.current = false;
+      setBusy(false);
+      setError(errorMessage(err, 'Gericht konnte nicht geprüft werden.'));
     }
   };
 
@@ -114,7 +144,7 @@ export default function MealInput({ date, onSaved }: Props) {
       return { name: ing ? ing.name : r.name.trim(), quantityG: qty(r), ingredient: ing };
     });
     const text = filled.map((r) => `${qty(r)} g ${r.name.trim()}`).join(', ');
-    await proceed({ text, items });
+    await proceed({ text, items, kind: 'ingredients' });
     setRows([{ name: '', quantity: '' }]);
     ingredientsApi.list().then(setKnown).catch(() => {});
   };
@@ -163,6 +193,7 @@ export default function MealInput({ date, onSaved }: Props) {
     try {
       const ingredient = await ingredientsApi.save(cur.name, {
         ...values,
+        kind: pendingRef.current?.kind === 'dish' ? 'dish' : 'ingredient',
         source: 'openfoodfacts',
         sourceId: product.barcode,
         barcode: product.barcode,
@@ -183,7 +214,46 @@ export default function MealInput({ date, onSaved }: Props) {
     <Box sx={{ p: 2 }}>
       <Stack spacing={1.5}>
         {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
-        {manual ? (
+        <ToggleButtonGroup
+          exclusive
+          fullWidth
+          size="small"
+          value={mode}
+          onChange={(_, v) => v && setMode(v)}
+          disabled={busy || !!pending}
+        >
+          <ToggleButton value="ingredients">Zutatenliste</ToggleButton>
+          <ToggleButton value="dish">Gericht</ToggleButton>
+        </ToggleButtonGroup>
+        {mode === 'dish' ? (
+          <>
+            <TextField
+              label="Welches Gericht hast du gegessen?"
+              placeholder="z.B. Schnitzel mit Pommes Mayo"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              fullWidth
+              disabled={busy || !!pending}
+            />
+            <TextField
+              size="small"
+              label="Portion (g)"
+              value={portionG}
+              onChange={(e) => setPortionG(e.target.value)}
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+              disabled={busy || !!pending}
+            />
+            <Button
+              variant="contained"
+              size="large"
+              onClick={submitDish}
+              disabled={busy || !!pending || !text.trim() || !(dishPortion > 0)}
+              startIcon={busy && !pending ? <CircularProgress size={18} color="inherit" /> : undefined}
+            >
+              Eintragen
+            </Button>
+          </>
+        ) : manual ? (
           <>
             {rows.map((r, i) => (
               <Box key={i} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -251,14 +321,17 @@ export default function MealInput({ date, onSaved }: Props) {
             </Button>
           </>
         )}
-        <Button size="small" onClick={() => setManual(!manual)} disabled={busy || !!pending}>
-          {manual ? 'Freitext eintragen' : 'Manuell eintragen'}
-        </Button>
+        {mode === 'ingredients' && (
+          <Button size="small" onClick={() => setManual(!manual)} disabled={busy || !!pending}>
+            {manual ? 'Freitext eintragen' : 'Manuell eintragen'}
+          </Button>
+        )}
       </Stack>
       {current && !scanning && (
         <IngredientPickerDialog
           key={current.name}
           ingredientName={current.name}
+          kind={pending?.kind === 'dish' ? 'dish' : 'ingredient'}
           onResolved={resolved}
           onScan={() => setScanning(true)}
           onClose={reset}
