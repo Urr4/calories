@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v3'
+Write-Host 'install-ollama-launcher v4'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -46,8 +46,8 @@ if (Test-Path $local) {
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'git ist nicht installiert.' }
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ("calories-" + [guid]::NewGuid())
   try {
-    git clone --quiet --depth 1 --branch $Branch $Repo $tmp
-    if ($LASTEXITCODE -ne 0) { throw "git clone fehlgeschlagen ($Repo)" }
+    git clone --depth 1 --branch $Branch $Repo $tmp
+    if ($LASTEXITCODE -ne 0) { throw "git clone fehlgeschlagen ($Repo). Tipp: Skript aus dem Checkout starten (tools\ollama-launcher.ps1 liegt dann daneben) oder -Repo mit https-URL angeben." }
     Copy-Item (Join-Path $tmp 'tools\ollama-launcher.ps1') $script -Force
   } finally {
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
