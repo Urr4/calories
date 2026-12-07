@@ -58,13 +58,14 @@ function recentExamples() {
 router.post('/estimate', async (req, res) => {
   const image = String(req.body?.image ?? '').replace(/^data:[^,]*,/, '');
   const plateCm = Number(req.body?.plateCm) || 26;
+  const hint = String(req.body?.hint ?? '').trim().slice(0, 500);
   if (image.length < 100) return res.status(400).json({ error: 'image erforderlich' });
   if (!(plateCm >= 10 && plateCm <= 60)) return res.status(400).json({ error: 'Tellerdurchmesser muss zwischen 10 und 60 cm liegen' });
 
   try {
     const known = db.all("SELECT * FROM ingredients WHERE kind = 'ingredient' ORDER BY name");
     const items = await ollama.estimatePlate(image, {
-      knownNames: known.map((k) => k.name), plateCm, examples: recentExamples(),
+      knownNames: known.map((k) => k.name), plateCm, examples: recentExamples(), hint,
     });
     const byKey = new Map(known.map((k) => [k.name_key, k]));
     const id = db.newId();
@@ -74,10 +75,11 @@ router.post('/estimate', async (req, res) => {
       items: items.map((i) => {
         const ing = byKey.get(nameKey(i.name));
         const name = ing ? ing.name : i.name;
-        const factor = correctionFactor(nameKey(name));
+        // Amounts the user stated in the description are not corrected.
+        const factor = i.given ? 1 : correctionFactor(nameKey(name));
         return {
           name, rawG: i.quantityG, quantityG: Math.max(Math.round(i.quantityG * factor), 1),
-          adjusted: factor !== 1, ingredient: ing ? ingredientToApi(ing) : null,
+          adjusted: factor !== 1, given: i.given, ingredient: ing ? ingredientToApi(ing) : null,
         };
       }),
     });
@@ -97,6 +99,7 @@ router.post('/:id/feedback', (req, res) => {
   const raw = db.getDb();
   raw.run('DELETE FROM plate_estimate_items WHERE estimate_id = ?', [est.id]);
   for (const r of rows) {
+    if (r.given === true) continue; // amount came from the user's own description
     const origName = r.origName ? String(r.origName).trim() : null;
     const removed = r.removed === true;
     const q = Number(r.quantityG);

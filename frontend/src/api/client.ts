@@ -133,8 +133,9 @@ export const profileApi = {
 
 export const plateApi = {
   // Image as base64 data URL (JPEG), plate diameter in cm as size reference.
-  estimate: (image: string, plateCm: number) =>
-    api.post<PlateEstimate>('/plate/estimate', { image, plateCm }, { timeout: 180000 }).then((r) => r.data),
+  // hint: optional description of the plate (may contain amounts).
+  estimate: (image: string, plateCm: number, hint = '') =>
+    api.post<PlateEstimate>('/plate/estimate', { image, plateCm, hint }, { timeout: 180000 }).then((r) => r.data),
   feedback: (estimateId: string, items: PlateFeedbackRow[]) =>
     api.post(`/plate/${estimateId}/feedback`, { items }),
 };

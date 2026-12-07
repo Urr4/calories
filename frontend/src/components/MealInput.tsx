@@ -51,6 +51,8 @@ export default function MealInput({ date, onSaved }: Props) {
   const [mode, setMode] = useState<'ingredients' | 'dish' | 'photo'>('ingredients');
   const [plateCm, setPlateCm] = useState('26');
   const [plate, setPlate] = useState<PlateEstimate | null>(null);
+  const [plateHint, setPlateHint] = useState('');
+  const plateImage = useRef('');
   const [plateKnown, setPlateKnown] = useState<Ingredient[]>([]);
   const [portionG, setPortionG] = useState('400');
   const [product, setProduct] = useState<BarcodeProduct | null>(null);
@@ -127,6 +129,18 @@ export default function MealInput({ date, onSaved }: Props) {
     }
   };
 
+  const plateCmValue = () => Number(plateCm.replace(',', '.')) || 26;
+
+  const reestimatePlate = async (hint: string) => {
+    try {
+      const next = await plateApi.estimate(plateImage.current, plateCmValue(), hint);
+      setPlateHint(hint);
+      setPlate(next);
+    } catch (err) {
+      throw new Error(errorMessage(err, 'Neu schätzen fehlgeschlagen.'));
+    }
+  };
+
   const choosePhoto = async (file: File | undefined) => {
     if (!file || busy || inFlight.current) return;
     inFlight.current = true;
@@ -135,7 +149,8 @@ export default function MealInput({ date, onSaved }: Props) {
     try {
       const [image, known] = await Promise.all([resizeImage(file), ingredientsApi.list('', 'ingredient')]);
       setPlateKnown(known);
-      setPlate(await plateApi.estimate(image, Number(plateCm.replace(',', '.')) || 26));
+      plateImage.current = image;
+      setPlate(await plateApi.estimate(image, plateCmValue(), plateHint.trim()));
     } catch (err) {
       setError(errorMessage(err, 'Foto konnte nicht ausgewertet werden.'));
     } finally {
@@ -285,6 +300,16 @@ export default function MealInput({ date, onSaved }: Props) {
               slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               disabled={busy || !!pending}
             />
+            <TextField
+              size="small"
+              multiline
+              label="Beschreibung (optional)"
+              placeholder="z.B. Schnitzel 200 g, Kartoffelpüree, Möhren und Soße"
+              value={plateHint}
+              onChange={(e) => setPlateHint(e.target.value)}
+              helperText="Was ist auf dem Teller? Mengen kannst du angeben, musst du aber nicht."
+              disabled={busy || !!pending}
+            />
             <Button
               variant="contained"
               size="large"
@@ -409,7 +434,10 @@ export default function MealInput({ date, onSaved }: Props) {
       </Stack>
       {plate && (
         <PlateReviewDialog
+          key={plate.estimateId}
           estimate={plate}
+          initialHint={plateHint}
+          onReestimate={reestimatePlate}
           known={plateKnown}
           busy={busy}
           onConfirm={confirmPlate}

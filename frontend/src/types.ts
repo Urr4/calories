@@ -79,6 +79,7 @@ export interface PlateItem {
   rawG: number;
   quantityG: number;
   adjusted: boolean;
+  given?: boolean;
   ingredient: Ingredient | null;
 }
 
@@ -90,6 +91,7 @@ export interface PlateEstimate {
 export interface PlateFeedbackRow {
   origName?: string;
   rawG?: number;
+  given?: boolean;
   name: string;
   quantityG: number;
   removed?: boolean;

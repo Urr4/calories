@@ -44,7 +44,10 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Korrekturen werden gespeichert: je Zutat gleicht ein Korrekturfaktor (Median
   der letzten 10 Korrekturen, ab 3, begrenzt auf 0,5–2) systematische
   Abweichungen aus, die letzten Korrekturen gehen zusätzlich als Beispiele in den
-  Prompt. Fotos werden nicht gespeichert. Die Genauigkeit steigt erst nach
+  Prompt. Optional beschreibst du den Teller in einem Text (mit oder ohne
+  Mengen); genannte Mengen werden übernommen, der Rest geschätzt. Im Ergebnis kannst du
+  alles korrigieren oder das Foto mit geänderter Beschreibung neu schätzen lassen.
+  Fotos werden nicht gespeichert. Die Genauigkeit steigt erst nach
   einigen Korrekturen je Zutat spürbar.
 - **PC/Ollama aus der App starten**: Ist Ollama nicht erreichbar, zeigt die App
   einen Hinweis. PC aus → „PC starten“ (Wake-on-LAN vom Pi); PC an, Ollama aus →
