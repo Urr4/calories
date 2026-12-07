@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v4'
+Write-Host 'install-ollama-launcher v5'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -58,8 +58,8 @@ if (Test-Path $local) {
 if ($NewToken -or -not (Test-Path $tokenFile)) {
   $bytes = New-Object byte[] 24
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-  $newToken = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', 'A').Replace('/', 'B')
-  Set-Content -Path $tokenFile -Value $newToken -NoNewline
+  $generated = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', 'A').Replace('/', 'B')
+  Set-Content -Path $tokenFile -Value $generated -NoNewline
   icacls $tokenFile /inheritance:r /grant:r "${env:USERNAME}:(R,W)" | Out-Null
 }
 $token = (Get-Content $tokenFile -Raw).Trim()
