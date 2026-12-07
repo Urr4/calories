@@ -27,8 +27,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin) { throw 'Bitte PowerShell als Administrator starten.' }
+Write-Host 'install-ollama-launcher v3'
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
 
 $target = Join-Path $env:USERPROFILE '.scripts\ollama'
 $script = Join-Path $target 'ollama-launcher.ps1'
