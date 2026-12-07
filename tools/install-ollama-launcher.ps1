@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v5'
+Write-Host 'install-ollama-launcher v6'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -73,6 +73,9 @@ foreach ($rule in @(@('Ollama Launcher', $Port), @('Ollama', 11434))) {
     -RemoteAddress LocalSubnet -Action Allow | Out-Null
 }
 
+# Die Ollama-Tray-App bindet sonst nur an localhost und ist vom Pi aus nicht erreichbar.
+[Environment]::SetEnvironmentVariable('OLLAMA_HOST', '0.0.0.0', 'User')
+
 # 5. Autostart (Beim Systemstart, auch ohne Anmeldung)
 $cred = Get-Credential -UserName "$env:USERDOMAIN\$env:USERNAME" -Message 'Windows-Passwort für die Aufgabe "Ollama Launcher"'
 $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($cred.Password))
@@ -93,5 +96,6 @@ Write-Host "Installiert in:  $target"
 Write-Host "Autostart:       Aufgabe '$taskName' (beim Systemstart), jetzt gestartet"
 Write-Host "Start-Helfer:    http://$($env:COMPUTERNAME):$Port"
 Write-Host ''
+Write-Host 'Falls Ollama schon läuft: einmal beenden (Tray-Symbol -> Quit) und neu starten, damit OLLAMA_HOST=0.0.0.0 gilt.'
 Write-Host 'Token (in der App unter Ollama -> Start-Helfer Token eintragen):' -ForegroundColor Yellow
 Write-Host $token -ForegroundColor Green
