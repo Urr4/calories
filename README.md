@@ -60,7 +60,13 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 2. **Wake-on-LAN aktivieren**: BIOS („Wake on LAN“ / „Power On By PCI-E“), im
    Geräte-Manager beim Netzwerkadapter → Energieverwaltung „Magic Packet“
    erlauben; Windows-Schnellstart deaktivieren.
-3. **Start-Helfer** `tools/ollama-launcher.ps1` auf den PC kopieren, daneben eine
+3. **Start-Helfer** automatisch einrichten: `tools/install-ollama-launcher.ps1`
+   als Administrator in PowerShell ausführen (z. B. aus einem Checkout:
+   `powershell -ExecutionPolicy Bypass -File tools\install-ollama-launcher.ps1`). Es holt
+   `ollama-launcher.ps1` nach `%USERPROFILE%\.scripts\ollama`, erzeugt
+   `ollama-launcher.token`, richtet urlacl, Firewall und die Aufgabe „Ollama Launcher“
+   (Beim Systemstart) ein und zeigt das Token an. Manuell geht es so:
+   **Start-Helfer** `tools/ollama-launcher.ps1` auf den PC kopieren, daneben eine
    Datei `ollama-launcher.token` mit einem zufälligen Token (≥ 16 Zeichen) anlegen.
    Einmalig als Administrator `netsh http add urlacl url=http://+:11435/ user=<Benutzer>`
    und Firewall-Regel für TCP 11434 und 11435 nur im lokalen Netz.
