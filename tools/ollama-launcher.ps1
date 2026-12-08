@@ -36,6 +36,14 @@ if (-not $token -or $token.Length -lt 16) {
   throw 'Kein Token (mindestens 16 Zeichen): Datei ollama-launcher.token anlegen oder OLLAMA_LAUNCHER_TOKEN setzen.'
 }
 
+$logFile = Join-Path $PSScriptRoot 'ollama-launcher.log'
+function Write-Log([string]$msg) {
+  try {
+    if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 200KB) { Remove-Item $logFile -Force }
+    Add-Content -Path $logFile -Value "$(Get-Date -Format s) $msg"
+  } catch { }
+}
+
 function Test-Ollama {
   try {
     $null = Invoke-WebRequest -Uri "$OllamaUrl/api/tags" -UseBasicParsing -TimeoutSec 2
@@ -50,7 +58,12 @@ function Start-Ollama {
   if (-not (Test-Path $exe)) { throw "ollama.exe nicht gefunden ($exe)" }
   # Erreichbar im Netzwerk (nicht nur localhost).
   $env:OLLAMA_HOST = '0.0.0.0'
-  Start-Process -FilePath $exe -ArgumentList 'serve' -WindowStyle Hidden
+  Write-Log "starte $exe serve"
+  $p = Start-Process -FilePath $exe -ArgumentList 'serve' -WindowStyle Hidden -PassThru `
+    -RedirectStandardError (Join-Path $PSScriptRoot 'ollama-serve.err.log') `
+    -RedirectStandardOutput (Join-Path $PSScriptRoot 'ollama-serve.out.log')
+  Start-Sleep -Seconds 3
+  Write-Log "ollama pid $($p.Id), beendet: $($p.HasExited), antwortet: $(Test-Ollama)"
 }
 
 # Vergleich ohne Zeitunterschiede.
@@ -71,7 +84,7 @@ function Send-Json($response, [int]$status, $body) {
   $response.Close()
 }
 
-try { Start-Ollama } catch { Write-Warning "Ollama konnte beim Start nicht gestartet werden: $_" }
+try { Start-Ollama } catch { Write-Warning "Ollama konnte beim Start nicht gestartet werden: $_"; Write-Log "Start fehlgeschlagen: $_" }
 
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://+:$Port/")

@@ -32,6 +32,12 @@ export default function OllamaStatusBanner({ refreshKey }: Props) {
     void check();
   }, [check, refreshKey]);
 
+  // Ollama can stop while the app is open, so re-read the status regularly.
+  useEffect(() => {
+    const timer = setInterval(() => void check(), 20000);
+    return () => clearInterval(timer);
+  }, [check]);
+
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && void check();
     document.addEventListener('visibilitychange', onVisible);
