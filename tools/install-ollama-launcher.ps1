@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v8'
+Write-Host 'install-ollama-launcher v9'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -104,8 +104,9 @@ $trayName = 'Ollama Tray'
 $trayExe = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
 Unregister-ScheduledTask -TaskName $trayName -Confirm:$false -ErrorAction SilentlyContinue
 if (Test-Path $trayExe) {
-  $trayAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ("-NoProfile -WindowStyle Hidden -Command " +
-    "`\"`\$env:OLLAMA_HOST='0.0.0.0'; Start-Process -FilePath '$trayExe'`\"")
+  $trayCmd = "`$env:OLLAMA_HOST = '0.0.0.0'; Start-Process -FilePath '$trayExe'"
+  $trayAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
+    -Argument ('-NoProfile -WindowStyle Hidden -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($trayCmd)))
   Register-ScheduledTask -TaskName $trayName -Action $trayAction -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) `
     -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited) -ErrorAction Stop | Out-Null
 } else {
