@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v7'
+Write-Host 'install-ollama-launcher v8'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -84,22 +84,20 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
   -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
 $mode = $null
+$me = "$env:USERDOMAIN\$env:USERNAME"
 try {
-  $cred = Get-Credential -UserName "$env:USERDOMAIN\$env:USERNAME" -Message 'Windows-Passwort für den Start beim Hochfahren (Abbrechen = Start erst bei Anmeldung)'
-  if (-not $cred) { throw 'abgebrochen' }
-  $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($cred.Password))
+  # S4U: läuft beim Hochfahren ohne Anmeldung und ohne gespeichertes Passwort (PIN-Konten)
+  $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U -RunLevel Limited
   Register-ScheduledTask -TaskName $taskName -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) `
-    -Settings $settings -User $cred.UserName -Password $plain -RunLevel Limited -ErrorAction Stop | Out-Null
-  $mode = 'beim Systemstart'
+    -Settings $settings -Principal $principal -ErrorAction Stop | Out-Null
+  $mode = 'beim Systemstart, ohne Passwort'
 } catch {
   Write-Warning "Start beim Systemstart nicht möglich ($($_.Exception.Message)); verwende Start bei Anmeldung."
-  $plain = $null
   Register-ScheduledTask -TaskName $taskName -Action $action `
-    -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Settings $settings `
-    -User "$env:USERDOMAIN\$env:USERNAME" -RunLevel Limited -ErrorAction Stop | Out-Null
+    -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $me) -Settings $settings `
+    -User $me -RunLevel Limited -ErrorAction Stop | Out-Null
   $mode = 'bei Anmeldung (PC muss angemeldet sein)'
 }
-$plain = $null
 Start-ScheduledTask -TaskName $taskName
 Start-Sleep -Seconds 3
 try { Invoke-RestMethod "http://localhost:$Port/status" | Out-Null; $running = 'läuft' } catch { $running = 'antwortet noch nicht (Get-ScheduledTask "Ollama Launcher" | Get-ScheduledTaskInfo prüfen)' }
