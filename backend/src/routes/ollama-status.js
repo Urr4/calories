@@ -65,6 +65,21 @@ router.post('/start', async (req, res) => {
   res.status(202).json({ ok: true });
 });
 
+// Stops Ollama on the PC (frees RAM/VRAM, e.g. for gaming).
+router.post('/stop', async (req, res) => {
+  const w = ollama.getWakeSettings();
+  if (!w.launcherToken) return res.status(400).json({ error: 'Start-Helfer-Token ist nicht konfiguriert.' });
+  const r = await probe(`${w.launcherUrl.replace(/\/$/, '')}/stop`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${w.launcherToken}` },
+  });
+  if (!r) return res.status(502).json({ error: 'Start-Helfer auf dem PC nicht erreichbar.' });
+  if (r.status === 401 || r.status === 403) return res.status(502).json({ error: 'Start-Helfer lehnt das Token ab.' });
+  if (r.status === 404) return res.status(502).json({ error: 'Start-Helfer kennt /stop nicht: install-ollama-launcher.ps1 neu ausführen.' });
+  if (!r.ok) return res.status(502).json({ error: `Start-Helfer antwortete mit HTTP ${r.status}.` });
+  res.status(202).json({ ok: true });
+});
+
 // Wakes the PC with a Wake-on-LAN magic packet.
 router.post('/wake', async (req, res) => {
   const w = ollama.getWakeSettings();

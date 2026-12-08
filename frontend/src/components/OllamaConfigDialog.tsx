@@ -11,7 +11,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { errorMessage, ollamaConfigApi } from '../api/client';
+import { errorMessage, ollamaConfigApi, ollamaStatusApi } from '../api/client';
 import type { OllamaConfig } from '../api/client';
 
 interface Props {
@@ -27,10 +27,12 @@ export default function OllamaConfigDialog({ open, onClose, onSaved }: Props) {
   const [tokenSet, setTokenSet] = useState(false);
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [stopMsg, setStopMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setStopMsg(null);
     setToken('');
     ollamaConfigApi.get().then(({ tokenSet: set, ...rest }) => {
       setCfg(rest);
@@ -51,6 +53,16 @@ export default function OllamaConfigDialog({ open, onClose, onSaved }: Props) {
       onClose();
     } catch (err) {
       setError(errorMessage(err, 'Speichern fehlgeschlagen.'));
+    }
+  };
+
+  const stop = async () => {
+    setStopMsg(null);
+    try {
+      await ollamaStatusApi.stop();
+      setStopMsg('Ollama wird beendet. Zum Neustart: Banner „Ollama starten“ oder neu eintragen.');
+    } catch (err) {
+      setStopMsg(errorMessage(err, 'Beenden fehlgeschlagen.'));
     }
   };
 
@@ -105,6 +117,10 @@ export default function OllamaConfigDialog({ open, onClose, onSaved }: Props) {
             helperText={tokenSet ? 'Ein Token ist gespeichert; leer lassen, um es zu behalten.' : 'Noch kein Token gespeichert.'}
             fullWidth
           />
+          <Button color="warning" variant="outlined" onClick={stop} disabled={!tokenSet}>
+            Ollama auf dem PC beenden
+          </Button>
+          {stopMsg && <Alert severity="info">{stopMsg}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions>

@@ -117,6 +117,7 @@ export interface OllamaStatus {
 export const ollamaStatusApi = {
   get: () => api.get<OllamaStatus>('/ollama-status').then((r) => r.data),
   start: () => api.post('/ollama-status/start'),
+  stop: () => api.post('/ollama-status/stop'),
   wake: () => api.post('/ollama-status/wake'),
 };
 

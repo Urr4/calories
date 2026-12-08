@@ -6,9 +6,10 @@
   Läuft dauerhaft (Aufgabenplanung, "Beim Systemstart") und stellt im lokalen
   Netz zwei Endpunkte bereit:
     GET  /status  -> {"ollamaRunning":true|false}   (zeigt der App, dass der PC an ist)
+    POST /stop    -> beendet Ollama (gibt RAM/VRAM frei, z. B. zum Spielen; Bearer-Token)
     POST /start   -> startet "ollama serve", falls es nicht läuft
                      (Header "Authorization: Bearer <Token>" erforderlich)
-  Es wird ausschließlich "ollama serve" gestartet, keine frei wählbaren Befehle.
+  Es wird ausschließlich "ollama serve" gestartet bzw. Ollama beendet, keine frei wählbaren Befehle.
   Beim Start des Helfers wird Ollama ebenfalls gestartet, falls es nicht läuft.
 
   Das Token steht in der Datei ollama-launcher.token neben dem Skript
@@ -66,6 +67,14 @@ function Start-Ollama {
   Write-Log "ollama pid $($p.Id), beendet: $($p.HasExited), antwortet: $(Test-Ollama)"
 }
 
+function Stop-Ollama {
+  # Tray-App und Server samt Modell-Runnern beenden (gibt RAM/VRAM frei).
+  $names = 'ollama app', 'ollama', 'ollama_llama_server'
+  $procs = Get-Process -Name $names -ErrorAction SilentlyContinue
+  Write-Log "beende Ollama: $(($procs | ForEach-Object { $_.ProcessName + ':' + $_.Id }) -join ', ')"
+  $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 # Vergleich ohne Zeitunterschiede.
 function Test-Token([string]$given) {
   $a = [Text.Encoding]::UTF8.GetBytes($given)
@@ -104,6 +113,14 @@ while ($listener.IsListening) {
         Send-Json $ctx.Response 401 @{ error = 'unauthorized' }
       } else {
         Start-Ollama
+        Send-Json $ctx.Response 202 @{ ok = $true }
+      }
+    } elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/stop') {
+      $auth = $req.Headers['Authorization']
+      if (-not $auth -or -not $auth.StartsWith('Bearer ') -or -not (Test-Token $auth.Substring(7))) {
+        Send-Json $ctx.Response 401 @{ error = 'unauthorized' }
+      } else {
+        Stop-Ollama
         Send-Json $ctx.Response 202 @{ ok = $true }
       }
     } else {
