@@ -9,6 +9,7 @@ import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem, Pl
 import BarcodeScanDialog from './BarcodeScanDialog';
 import BarcodeConfirmDialog from './BarcodeConfirmDialog';
 import IngredientPickerDialog from './IngredientPickerDialog';
+import MealSuggestDialog from './MealSuggestDialog';
 import PlateReviewDialog, { type ReviewedRow } from './PlateReviewDialog';
 
 // Downscales a photo so the upload stays small (max 1024 px, JPEG).
@@ -63,6 +64,7 @@ export default function MealInput({ date, onSaved }: Props) {
   const [manual, setManual] = useState(false);
   const [rows, setRows] = useState<Row[]>([{ name: '', quantity: '' }]);
   const [known, setKnown] = useState<Ingredient[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const [savedInfo, setSavedInfo] = useState<string | null>(null);
   // Blocks re-entry while a meal is being parsed or saved (double taps, repeated events).
   const inFlight = useRef(false);
@@ -423,7 +425,11 @@ export default function MealInput({ date, onSaved }: Props) {
             {manual ? 'Freitext eintragen' : 'Manuell eintragen'}
           </Button>
         )}
+        <Button variant="outlined" size="small" onClick={() => setSuggestOpen(true)} disabled={busy || !!pending}>
+          Mahlzeiten vorschlagen
+        </Button>
       </Stack>
+      <MealSuggestDialog open={suggestOpen} date={date} onClose={() => setSuggestOpen(false)} onSaved={onSaved} />
       {plate && (
         <PlateReviewDialog
           key={plate.estimateId}

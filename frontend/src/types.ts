@@ -174,3 +174,25 @@ export interface NutrientNeeds {
   saltG: number;
   warnings: string[];
 }
+
+export interface MealSuggestion {
+  items: (Nutrients & { ingredientId: string; name: string; quantityG: number })[];
+  total: Nutrients;
+  consumed: Nutrients;
+  after: Nutrients;
+  ideal: Nutrients;
+  // Nutrients already at/over the ideal value today.
+  over: (keyof Nutrients)[];
+}
+
+export interface DietAdvice {
+  from: string;
+  to: string;
+  days: number;
+  averages: Nutrients;
+  findings: { topic: string; issue: string }[];
+  queries: string[];
+  webUsed: boolean;
+  summary: string;
+  recommendations: { title: string; problem: string; advice: string; sources: { title: string; url: string }[] }[];
+}

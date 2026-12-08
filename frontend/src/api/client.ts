@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type {
   BarcodeProduct,
-  DayStats, Ingredient, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, PlateEstimate, PlateFeedbackRow, Profile, Targets,
+  DayStats, DietAdvice, MealSuggestion, Ingredient, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, PlateEstimate, PlateFeedbackRow, Profile, Targets,
   UsdaCandidate, WebCandidate, WeightEntry,
 } from '../types';
 
@@ -158,4 +158,30 @@ export const plateApi = {
   },
   feedback: (estimateId: string, items: PlateFeedbackRow[]) =>
     api.post(`/plate/${estimateId}/feedback`, { items }),
+};
+
+export const suggestApi = {
+  meal: (date: string, exclude: string[] = []) =>
+    api.post<MealSuggestion>('/suggest/meal', { date, exclude }).then((r) => r.data),
+};
+
+export const optimizeApi = {
+  // Runs as a server-side job (LLM + web search take minutes); polls until done.
+  run: async (from: string, to: string, prompt = '') => {
+    const { jobId } = (await api.post<{ jobId: string }>('/optimize', { from, to, prompt })).data;
+    const deadline = Date.now() + 8 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2500));
+      let job: { status: 'pending' } | { status: 'error'; error: string } | ({ status: 'done' } & DietAdvice);
+      try {
+        job = (await api.get(`/optimize/${jobId}`)).data;
+      } catch (err) {
+        if ((err as { response?: unknown }).response) throw err;
+        continue;
+      }
+      if (job.status === 'error') throw Object.assign(new Error(job.error), { response: { data: { error: job.error } } });
+      if (job.status === 'done') return job as DietAdvice;
+    }
+    throw Object.assign(new Error('timeout'), { response: { data: { error: 'Die Analyse dauert länger als 8 Minuten. Läuft Ollama?' } } });
+  },
 };

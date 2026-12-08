@@ -21,8 +21,15 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Butter (5 g). Wer „1 Ei und 5g Butter“ schreibt, bekommt genau das.
 - **Tagesansicht**: Mahlzeiten des Tages, Summe der Nährwerte und ein
   Soll/Ist-Graph für Kalorien, Salz, Fett und Eiweiß.
-- **Zeitraum-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
-  wählbaren Zeitraum.
+- **Nährstoffe-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
+  wählbaren Zeitraum. „Ernährung optimieren“ (Popover, prüft Ollama, optionaler Anlass
+  wie „ich bin oft müde“) lässt ein Sprachmodell Nährwerte, Mahlzeiten und Zutaten
+  des Zeitraums auswerten, per Websuche Alternativen suchen (z. B. Salami durch
+  salzärmeren Aufschnitt ersetzen) und Empfehlungen mit Quellen geben.
+- **Mahlzeiten vorschlagen** (Button unter dem Eingabefeld): schlägt aus den bereits
+  gespeicherten Zutaten eine Mahlzeit vor, die die heutigen Nährwerte Richtung Ideal
+  bringt; Nährwerte, die schon erreicht/überschritten sind, kommen möglichst nicht vor.
+  Wird berechnet (kein Sprachmodell), „Anderer Vorschlag“ und direktes Eintragen möglich.
 - **Zutatenliste oder Gericht**: Ein Schalter beim Eintragen unterscheidet
   Zutatenliste (Zerlegung in Zutaten wie oben) und fertiges Gericht. Ein Gericht
   wird als Ganzes (auch in anderer Schreibweise, per LLM) in der eigenen DB
@@ -208,7 +215,7 @@ Erreichbar unter `http://pi1:3003` bzw. `https://pi1:3443` (Kamera-Zugriff).
 
 ```
 backend/    Express-API + sql.js-Datenbank (ingredients, meals, meal_items, settings)
-frontend/   React/Vite-PWA (Tagesansicht, Zeitraum, Barcode-Scan, ...)
+frontend/   React/Vite-PWA (Tagesansicht, Nährstoffe, Barcode-Scan, ...)
 Dockerfile               Multi-Stage-Build (Frontend + Backend)
 docker-compose.yml        Produktions-Stack (NAS-Bind-Mount, OFF_MODE=live)
 docker-compose.local.yml  Lokaler Stack (lokales Volume, OFF_MODE=stub)

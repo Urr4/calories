@@ -1,6 +1,6 @@
 const { default: fetch } = require('node-fetch');
 
-const DDG_URL = 'https://html.duckduckgo.com/html/';
+const DDG_URL = process.env.WEBSEARCH_URL || 'https://html.duckduckgo.com/html/';
 
 const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#39;': "'", '&nbsp;': ' ' };
 

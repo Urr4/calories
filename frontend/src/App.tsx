@@ -97,7 +97,7 @@ export default function App() {
       <Paper sx={{ position: 'fixed', bottom: 0, left: 0, right: 0 }} elevation={3}>
         <BottomNavigation showLabels value={tab} onChange={(_, v) => setTab(v)}>
           <BottomNavigationAction label="Tag" value="day" icon={<TodayIcon />} />
-          <BottomNavigationAction label="Zeitraum" value="period" icon={<DateRangeIcon />} />
+          <BottomNavigationAction label="Nährstoffe" value="period" icon={<DateRangeIcon />} />
           <BottomNavigationAction label="Zutaten" value="ingredients" icon={<KitchenIcon />} />
           <BottomNavigationAction label="Ich" value="me" icon={<PersonIcon />} />
         </BottomNavigation>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
+  Button,
   Card,
   CardContent,
   Table,
@@ -14,6 +15,7 @@ import {
 import { statsApi } from '../api/client';
 import { addDays, toDateString } from '../dates';
 import type { DayStats } from '../types';
+import OptimizeDietPopover from '../components/OptimizeDietPopover';
 import { nutrientLine, sumNutrients } from '../nutrients';
 
 const f = (v: number, d = 0) => v.toFixed(d).replace('.', ',');
@@ -23,6 +25,7 @@ export default function PeriodPage() {
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
   const [days, setDays] = useState<DayStats[]>([]);
+  const [optAnchor, setOptAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (from && to && from <= to) statsApi.get(from, to).then(setDays);
@@ -65,8 +68,13 @@ export default function PeriodPage() {
           <Typography variant="body2" color="text.secondary">{nutrientLine(total)}</Typography>
           <Typography variant="subtitle2" sx={{ mt: 1 }}>Ø pro Tag</Typography>
           <Typography variant="body2" color="text.secondary">{nutrientLine(average)}</Typography>
+          <Button variant="outlined" size="small" sx={{ mt: 1.5 }} disabled={!days.length || from > to}
+            onClick={(e) => setOptAnchor(e.currentTarget)}>
+            Ernährung optimieren
+          </Button>
         </CardContent>
       </Card>
+      <OptimizeDietPopover anchorEl={optAnchor} from={from} to={to} onClose={() => setOptAnchor(null)} />
 
       <Box sx={{ overflowX: 'auto' }}>
         <Table size="small">
