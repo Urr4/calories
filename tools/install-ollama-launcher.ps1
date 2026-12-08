@@ -98,6 +98,19 @@ try {
     -User $me -RunLevel Limited -ErrorAction Stop | Out-Null
   $mode = 'bei Anmeldung (PC muss angemeldet sein)'
 }
+
+# Zweite Aufgabe (ohne Zeitplan, nur auf Abruf): startet die Ollama-Tray-App in der Sitzung des angemeldeten Benutzers.
+$trayName = 'Ollama Tray'
+$trayExe = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
+Unregister-ScheduledTask -TaskName $trayName -Confirm:$false -ErrorAction SilentlyContinue
+if (Test-Path $trayExe) {
+  $trayAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ("-NoProfile -WindowStyle Hidden -Command " +
+    "`\"`\$env:OLLAMA_HOST='0.0.0.0'; Start-Process -FilePath '$trayExe'`\"")
+  Register-ScheduledTask -TaskName $trayName -Action $trayAction -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) `
+    -Principal (New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited) -ErrorAction Stop | Out-Null
+} else {
+  Write-Warning "ollama app.exe nicht gefunden ($trayExe): Ollama wird ohne Tray-Symbol gestartet."
+}
 Start-ScheduledTask -TaskName $taskName
 Start-Sleep -Seconds 3
 try { Invoke-RestMethod "http://localhost:$Port/status" | Out-Null; $running = 'läuft' } catch { $running = 'antwortet noch nicht (Get-ScheduledTask "Ollama Launcher" | Get-ScheduledTaskInfo prüfen)' }

@@ -53,7 +53,7 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   einigen Korrekturen je Zutat spürbar.
 - **PC/Ollama aus der App starten**: Ist Ollama nicht erreichbar, zeigt die App
   einen Hinweis. PC aus → „PC starten“ (Wake-on-LAN vom Pi); PC an, Ollama aus →
-  „Ollama starten“ (Start-Helfer auf dem PC). Ollama lässt sich in den Ollama-Einstellungen auch beenden (RAM/VRAM frei, z. B. zum Spielen); der PC wird nie heruntergefahren.
+  „Ollama starten“ (Start-Helfer auf dem PC). Ollama lässt sich in den Ollama-Einstellungen auch beenden (RAM/VRAM frei, z. B. zum Spielen); der PC wird nie heruntergefahren. Ist jemand am PC angemeldet, startet der Helfer die Ollama-Tray-App in dessen Sitzung (Tray-Symbol wie bei manuellem Start; „Quit“ im Tray beendet alles); ohne Anmeldung läuft `ollama serve` unsichtbar.
   Einrichtung: siehe unten.
 - **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).

@@ -54,6 +54,15 @@ function Test-Ollama {
 
 function Start-Ollama {
   if (Test-Ollama) { return }
+  # Ist jemand am PC angemeldet, startet die Aufgabe "Ollama Tray" die Ollama-App in dessen Sitzung
+  # (Tray-Symbol wie beim Start von Hand; "Quit" im Tray beendet dann alles).
+  if ((Get-Process -Name explorer -ErrorAction SilentlyContinue) -and (Get-ScheduledTask -TaskName 'Ollama Tray' -ErrorAction SilentlyContinue)) {
+    Write-Log 'starte Ollama-Tray-App über Aufgabe "Ollama Tray"'
+    Start-ScheduledTask -TaskName 'Ollama Tray'
+    for ($i = 0; $i -lt 15 -and -not (Test-Ollama); $i++) { Start-Sleep -Seconds 1 }
+    Write-Log "Tray-App gestartet, antwortet: $(Test-Ollama)"
+    if (Test-Ollama) { return }
+  }
   $exe = (Get-Command ollama -ErrorAction SilentlyContinue).Source
   if (-not $exe) { $exe = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe' }
   if (-not (Test-Path $exe)) { throw "ollama.exe nicht gefunden ($exe)" }
