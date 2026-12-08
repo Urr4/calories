@@ -154,6 +154,7 @@ export interface Profile {
   activity: ActivityLevel;
   heightCm: number;
   weeklyLossKg: number;
+  handCm: number;
   currentWeightKg: number | null;
 }
 

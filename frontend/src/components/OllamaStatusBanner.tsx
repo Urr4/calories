@@ -78,19 +78,36 @@ export default function OllamaStatusBanner({ refreshKey }: Props) {
   }
 
   const pcOff = status.state === 'pc_off';
+  const details = status.details?.join(' · ');
   const canStart = pcOff ? status.wakeConfigured : status.launcherConfigured;
   return (
     <Alert
       severity="warning"
       sx={{ m: 2 }}
       action={
-        <Button color="inherit" size="small" disabled={!canStart} onClick={() => start(pcOff ? 'pc' : 'ollama')}>
-          {pcOff ? 'PC starten' : 'Ollama starten'}
-        </Button>
+        status.state === 'helper_missing' ? (
+          <Button color="inherit" size="small" onClick={() => void check()}>
+            Erneut prüfen
+          </Button>
+        ) : (
+          <Button color="inherit" size="small" disabled={!canStart} onClick={() => start(pcOff ? 'pc' : 'ollama')}>
+            {pcOff ? 'PC starten' : 'Ollama starten'}
+          </Button>
+        )
       }
     >
-      {pcOff ? 'Der PC ist ausgeschaltet oder nicht erreichbar.' : 'Der PC läuft, aber Ollama ist nicht gestartet.'}
-      {!canStart && ' Zum Starten MAC-Adresse bzw. Start-Helfer-Token unter Einstellungen → Ollama eintragen.'}
+      {pcOff
+        ? 'Der PC ist ausgeschaltet oder nicht erreichbar.'
+        : status.state === 'helper_missing'
+          ? 'Der PC läuft, aber weder Ollama noch der Start-Helfer sind erreichbar (Helfer nicht gestartet, Firewall oder Ollama nur auf localhost).'
+          : 'Der PC läuft, aber Ollama ist nicht gestartet.'}
+      {details && (
+        <>
+          <br />
+          <small>{details}</small>
+        </>
+      )}
+      {!canStart && status.state !== 'helper_missing' && ' Zum Starten MAC-Adresse bzw. Start-Helfer-Token unter Einstellungen → Ollama eintragen.'}
       {error && (
         <>
           <br />

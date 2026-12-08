@@ -12,14 +12,14 @@ import IngredientPickerDialog from './IngredientPickerDialog';
 import PlateReviewDialog, { type ReviewedRow } from './PlateReviewDialog';
 
 // Downscales a photo so the upload stays small (max 1024 px, JPEG).
-async function resizeImage(file: File, max = 1024): Promise<string> {
+async function resizeImage(file: File, max = 896): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', 0.8);
 }
 
 interface Pending {
@@ -49,7 +49,6 @@ interface Props {
 export default function MealInput({ date, onSaved }: Props) {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<'ingredients' | 'dish' | 'photo'>('ingredients');
-  const [plateCm, setPlateCm] = useState('26');
   const [plate, setPlate] = useState<PlateEstimate | null>(null);
   const [plateHint, setPlateHint] = useState('');
   const plateImage = useRef('');
@@ -129,11 +128,9 @@ export default function MealInput({ date, onSaved }: Props) {
     }
   };
 
-  const plateCmValue = () => Number(plateCm.replace(',', '.')) || 26;
-
   const reestimatePlate = async (hint: string) => {
     try {
-      const next = await plateApi.estimate(plateImage.current, plateCmValue(), hint);
+      const next = await plateApi.estimate(plateImage.current, hint);
       setPlateHint(hint);
       setPlate(next);
     } catch (err) {
@@ -150,7 +147,7 @@ export default function MealInput({ date, onSaved }: Props) {
       const [image, known] = await Promise.all([resizeImage(file), ingredientsApi.list('', 'ingredient')]);
       setPlateKnown(known);
       plateImage.current = image;
-      setPlate(await plateApi.estimate(image, plateCmValue(), plateHint.trim()));
+      setPlate(await plateApi.estimate(image, plateHint.trim()));
     } catch (err) {
       setError(errorMessage(err, 'Foto konnte nicht ausgewertet werden.'));
     } finally {
@@ -291,15 +288,10 @@ export default function MealInput({ date, onSaved }: Props) {
         </ToggleButtonGroup>
         {mode === 'photo' ? (
           <>
-            <TextField
-              size="small"
-              label="Tellerdurchmesser (cm)"
-              value={plateCm}
-              onChange={(e) => setPlateCm(e.target.value)}
-              helperText="Dient als Größenreferenz für die Mengenschätzung"
-              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-              disabled={busy || !!pending}
-            />
+            <Alert severity="info">
+              Lege beim Foto deine Hand (flach, Finger ausgestreckt) neben den Teller. Ihre Länge aus der Ich-Config
+              dient als Größenreferenz für die Mengenschätzung.
+            </Alert>
             <TextField
               size="small"
               multiline

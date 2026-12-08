@@ -16,16 +16,37 @@ async function probe(url, options = {}) {
   }
 }
 
+// Like probe, but tells why it failed: a refused connection means the PC is up
+// (it answered, nobody listens), a timeout looks like an off PC or a firewall.
+async function check(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    return { ok: res.ok, hostUp: true, detail: res.ok ? 'ok' : `HTTP ${res.status}` };
+  } catch (err) {
+    const code = err.code || err.cause?.code || err.name;
+    const hostUp = code === 'ECONNREFUSED' || code === 'ECONNRESET';
+    return { ok: false, hostUp, detail: code === 'TimeoutError' || code === 'AbortError' ? 'Zeitüberschreitung' : String(code) };
+  }
+}
+
 // online: Ollama answers; ollama_stopped: PC is up (start helper answers) but
-// Ollama is not; pc_off: nothing answers.
+// Ollama is not; helper_missing: the PC answers (connection refused) but the
+// start helper does not; pc_off: nothing answers.
 async function readState() {
   const w = ollama.getWakeSettings();
-  const [tags, helper] = await Promise.all([
-    probe(`${ollama.getOllamaUrl()}/api/tags`),
-    probe(`${w.launcherUrl.replace(/\/$/, '')}/status`),
-  ]);
-  const state = tags?.ok ? 'online' : helper?.ok ? 'ollama_stopped' : 'pc_off';
-  return { state, wakeConfigured: !!parseMac(w.mac), launcherConfigured: !!w.launcherToken };
+  const ollamaUrl = ollama.getOllamaUrl();
+  const helperUrl = w.launcherUrl.replace(/\/$/, '');
+  const [tags, helper] = await Promise.all([check(`${ollamaUrl}/api/tags`), check(`${helperUrl}/status`)]);
+  let state = 'pc_off';
+  if (tags.ok) state = 'online';
+  else if (helper.ok) state = 'ollama_stopped';
+  else if (tags.hostUp || helper.hostUp) state = 'helper_missing';
+  return {
+    state,
+    wakeConfigured: !!parseMac(w.mac),
+    launcherConfigured: !!w.launcherToken,
+    details: [`Ollama ${ollamaUrl}: ${tags.detail}`, `Start-Helfer ${helperUrl}: ${helper.detail}`],
+  };
 }
 
 router.get('/', async (req, res) => res.json(await readState()));

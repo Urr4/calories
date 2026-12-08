@@ -8,7 +8,8 @@ import type {
 const api = axios.create({ baseURL: '/api' });
 
 export function errorMessage(err: unknown, fallback: string): string {
-  return (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
+  const e = err as { response?: { data?: { error?: string } }; message?: string };
+  return e?.response?.data?.error || (e?.message ? `${fallback} (${e.message})` : fallback);
 }
 
 export const mealsApi = {
@@ -104,12 +105,13 @@ export const ollamaConfigApi = {
     api.put<OllamaConfig>('/ollama-config', c).then((r) => r.data),
 };
 
-export type OllamaState = 'online' | 'ollama_stopped' | 'pc_off';
+export type OllamaState = 'online' | 'ollama_stopped' | 'helper_missing' | 'pc_off';
 
 export interface OllamaStatus {
   state: OllamaState;
   wakeConfigured: boolean;
   launcherConfigured: boolean;
+  details?: string[];
 }
 
 export const ollamaStatusApi = {
@@ -132,10 +134,27 @@ export const profileApi = {
 };
 
 export const plateApi = {
-  // Image as base64 data URL (JPEG), plate diameter in cm as size reference.
-  // hint: optional description of the plate (may contain amounts).
-  estimate: (image: string, plateCm: number, hint = '') =>
-    api.post<PlateEstimate>('/plate/estimate', { image, plateCm, hint }, { timeout: 180000 }).then((r) => r.data),
+  // Image as base64 data URL (JPEG); the size reference is the hand length from the profile.
+  // hint: optional description of the plate (may contain amounts). The analysis
+  // runs as a server-side job (can take minutes); polls until it is done.
+  estimate: async (image: string, hint = '') => {
+    const { jobId } = (await api.post<{ jobId: string }>('/plate/estimate', { image, hint })).data;
+    const deadline = Date.now() + 6 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      let job: ({ status: 'pending' } | { status: 'error'; error: string } | ({ status: 'done' } & PlateEstimate));
+      try {
+        job = (await api.get(`/plate/estimate/${jobId}`)).data;
+      } catch (err) {
+        // A short network hiccup (e.g. app in background) must not abort the analysis.
+        if ((err as { response?: unknown }).response) throw err;
+        continue;
+      }
+      if (job.status === 'error') throw Object.assign(new Error(job.error), { response: { data: { error: job.error } } });
+      if (job.status === 'done') return { estimateId: job.estimateId, items: job.items } as PlateEstimate;
+    }
+    throw Object.assign(new Error('timeout'), { response: { data: { error: 'Die Analyse dauert länger als 6 Minuten. Läuft Ollama / das Vision-Modell?' } } });
+  },
   feedback: (estimateId: string, items: PlateFeedbackRow[]) =>
     api.post(`/plate/${estimateId}/feedback`, { items }),
 };

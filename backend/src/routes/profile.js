@@ -11,7 +11,7 @@ const ACTIVITY = {
   very_high: { label: 'Sehr hoch (körperliche Arbeit + Sport)', factor: 1.9 },
 };
 
-const DEFAULTS = { birthDate: '1986-02-08', activity: 'none', heightCm: 184, weeklyLossKg: 0.5 };
+const DEFAULTS = { birthDate: '1986-02-08', activity: 'none', heightCm: 184, weeklyLossKg: 0.5, handCm: 19 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function readProfile() {
@@ -22,6 +22,7 @@ function readProfile() {
     activity: text.get('profile_activity') ?? DEFAULTS.activity,
     heightCm: num.get('profile_height_cm') ?? DEFAULTS.heightCm,
     weeklyLossKg: num.get('profile_weekly_loss_kg') ?? DEFAULTS.weeklyLossKg,
+    handCm: num.get('profile_hand_cm') ?? DEFAULTS.handCm,
   };
 }
 
@@ -45,12 +46,17 @@ router.put('/', (req, res) => {
   if (!Number.isFinite(loss) || loss < 0 || loss > 1.5) {
     return res.status(400).json({ error: 'Abnehmziel muss zwischen 0 und 1,5 kg pro Woche liegen' });
   }
+  const hand = b.handCm === undefined ? readProfile().handCm : Number(b.handCm);
+  if (!Number.isFinite(hand) || hand < 12 || hand > 25) {
+    return res.status(400).json({ error: 'Handlänge muss zwischen 12 und 25 cm liegen' });
+  }
   const upsert = (table, key, value) =>
     db.run(`INSERT INTO ${table} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [key, value]);
   upsert('text_settings', 'profile_birth_date', b.birthDate);
   upsert('text_settings', 'profile_activity', b.activity);
   upsert('settings', 'profile_height_cm', height);
   upsert('settings', 'profile_weekly_loss_kg', loss);
+  upsert('settings', 'profile_hand_cm', hand);
   res.json({ ...readProfile(), currentWeightKg: currentWeight() });
 });
 
@@ -99,3 +105,4 @@ router.get('/needs', (req, res) => {
 
 module.exports = router;
 module.exports.computeNeeds = computeNeeds;
+module.exports.readProfile = readProfile;

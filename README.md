@@ -38,8 +38,10 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 - **Teller-Foto**: Im Eintragen-Modus „Foto“ ein Bild des Tellers aufnehmen;
   ein Vision-Modell (`OLLAMA_VISION_MODEL`, Standard `qwen2.5vl:7b`, auf dem
   Ollama-Server per `ollama pull qwen2.5vl:7b` installieren) erkennt Zutaten/
-  Gerichte und schätzt Gramm (keine Kalorien; Tellerdurchmesser als
-  Größenreferenz). Die Liste lässt sich korrigieren (Name, Menge, entfernen,
+  Gerichte und schätzt Gramm (keine Kalorien). Als Größenreferenz
+  legst du deine Hand neben den Teller; ihre Länge (Mittelfingerspitze bis
+  Handgelenk) stellst du in der Ich-Config ein. Die Analyse läuft als Job im
+  Backend (kann beim ersten Mal Minuten dauern, solange das Modell lädt). Die Liste lässt sich korrigieren (Name, Menge, entfernen,
   ergänzen) und wird danach wie eine normale Mahlzeit eingetragen. Die
   Korrekturen werden gespeichert: je Zutat gleicht ein Korrekturfaktor (Median
   der letzten 10 Korrekturen, ab 3, begrenzt auf 0,5–2) systematische
@@ -101,6 +103,8 @@ Host-Netzwerk verwenden. Das lässt sich nur im echten Netz prüfen.
 cd backend
 npm install
 npm run dev            # http://localhost:3003, DB unter backend/data/calories.db, OFF_MODE=stub (Default)
+npm test               # Tellerfoto-Analyse und Statusprüfung gegen Mock-Ollama
+# Echtes Vision-Modell prüfen: OLLAMA_URL=http://<pc>:11434 npm run test:live -- bild.jpg "Beschreibung"
 
 # Frontend (separates Terminal)
 cd frontend

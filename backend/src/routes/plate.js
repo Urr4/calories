@@ -3,6 +3,7 @@ const db = require('../db');
 const ollama = require('../ollama');
 const { nameKey } = require('../util');
 const { toApi: ingredientToApi } = require('./ingredients');
+const { readProfile } = require('./profile');
 
 const router = express.Router();
 
@@ -52,41 +53,68 @@ function recentExamples() {
   return [...lines];
 }
 
-// Photo in (base64 JPEG/PNG), recognized components with estimated grams out.
+async function runEstimate(image, hint) {
+  const handCm = readProfile().handCm;
+  const known = db.all("SELECT * FROM ingredients WHERE kind = 'ingredient' ORDER BY name");
+  const items = await ollama.estimatePlate(image, {
+    knownNames: known.map((k) => k.name), handCm, examples: recentExamples(), hint,
+  });
+  const byKey = new Map(known.map((k) => [k.name_key, k]));
+  const id = db.newId();
+  db.run('INSERT INTO plate_estimates (id, plate_cm) VALUES (?, ?)', [id, handCm]);
+  return {
+    estimateId: id,
+    items: items.map((i) => {
+      const ing = byKey.get(nameKey(i.name));
+      const name = ing ? ing.name : i.name;
+      // Amounts the user stated in the description are not corrected.
+      const factor = i.given ? 1 : correctionFactor(nameKey(name));
+      return {
+        name, rawG: i.quantityG, quantityG: Math.max(Math.round(i.quantityG * factor), 1),
+        adjusted: factor !== 1, given: i.given, ingredient: ing ? ingredientToApi(ing) : null,
+      };
+    }),
+  };
+}
+
+// The analysis can take minutes (model loading), far longer than proxies and
+// mobile browsers keep a request open: it runs as a job the client polls.
+const JOB_TTL_MS = 10 * 60 * 1000;
+const jobs = new Map();
+
+function startJob(image, hint) {
+  const now = Date.now();
+  for (const [k, j] of jobs) if (now - j.createdAt > JOB_TTL_MS) jobs.delete(k);
+  const id = db.newId();
+  const job = { status: 'pending', createdAt: now };
+  jobs.set(id, job);
+  runEstimate(image, hint).then(
+    (result) => Object.assign(job, { status: 'done', result }),
+    (err) => {
+      console.error(`Plate estimate failed: ${err.message}`);
+      Object.assign(job, { status: 'error', error: err.message || 'Foto-Analyse fehlgeschlagen' });
+    }
+  );
+  return id;
+}
+
+// Photo in (base64 JPEG/PNG) -> job id; GET /estimate/:jobId returns
+// {status:'pending'} or {status:'done', estimateId, items} or {status:'error', error}.
 // quantityG already includes the learned correction, rawG is the model's own
 // estimate (stored with the feedback so the factor does not feed on itself).
-router.post('/estimate', async (req, res) => {
+router.post('/estimate', (req, res) => {
   const image = String(req.body?.image ?? '').replace(/^data:[^,]*,/, '');
-  const plateCm = Number(req.body?.plateCm) || 26;
   const hint = String(req.body?.hint ?? '').trim().slice(0, 500);
   if (image.length < 100) return res.status(400).json({ error: 'image erforderlich' });
-  if (!(plateCm >= 10 && plateCm <= 60)) return res.status(400).json({ error: 'Tellerdurchmesser muss zwischen 10 und 60 cm liegen' });
+  res.status(202).json({ jobId: startJob(image, hint) });
+});
 
-  try {
-    const known = db.all("SELECT * FROM ingredients WHERE kind = 'ingredient' ORDER BY name");
-    const items = await ollama.estimatePlate(image, {
-      knownNames: known.map((k) => k.name), plateCm, examples: recentExamples(), hint,
-    });
-    const byKey = new Map(known.map((k) => [k.name_key, k]));
-    const id = db.newId();
-    db.run('INSERT INTO plate_estimates (id, plate_cm) VALUES (?, ?)', [id, plateCm]);
-    res.json({
-      estimateId: id,
-      items: items.map((i) => {
-        const ing = byKey.get(nameKey(i.name));
-        const name = ing ? ing.name : i.name;
-        // Amounts the user stated in the description are not corrected.
-        const factor = i.given ? 1 : correctionFactor(nameKey(name));
-        return {
-          name, rawG: i.quantityG, quantityG: Math.max(Math.round(i.quantityG * factor), 1),
-          adjusted: factor !== 1, given: i.given, ingredient: ing ? ingredientToApi(ing) : null,
-        };
-      }),
-    });
-  } catch (err) {
-    console.error(`Plate estimate failed: ${err.message}`);
-    res.status(502).json({ error: err.message || 'Foto-Analyse fehlgeschlagen' });
-  }
+router.get('/estimate/:jobId', (req, res) => {
+  const job = jobs.get(req.params.jobId);
+  if (!job) return res.status(404).json({ error: 'Analyse nicht gefunden (Server neu gestartet?)' });
+  if (job.status === 'done') return res.json({ status: 'done', ...job.result });
+  if (job.status === 'error') return res.json({ status: 'error', error: job.error });
+  res.json({ status: 'pending', seconds: Math.round((Date.now() - job.createdAt) / 1000) });
 });
 
 // The reviewed list: rows with origName/rawG come from the model (name/quantityG
