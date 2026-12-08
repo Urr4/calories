@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v6'
+Write-Host 'install-ollama-launcher v7'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -76,24 +76,38 @@ foreach ($rule in @(@('Ollama Launcher', $Port), @('Ollama', 11434))) {
 # Die Ollama-Tray-App bindet sonst nur an localhost und ist vom Pi aus nicht erreichbar.
 [Environment]::SetEnvironmentVariable('OLLAMA_HOST', '0.0.0.0', 'User')
 
-# 5. Autostart (Beim Systemstart, auch ohne Anmeldung)
-$cred = Get-Credential -UserName "$env:USERDOMAIN\$env:USERNAME" -Message 'Windows-Passwort für die Aufgabe "Ollama Launcher"'
-$plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($cred.Password))
+# 5. Autostart: bevorzugt beim Systemstart (auch ohne Anmeldung, braucht das Windows-Passwort),
+# sonst beim Anmelden (ohne Passwort, z. B. bei PIN-/Microsoft-Konto ohne Kennwort).
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
   -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
-$trigger = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 `
   -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `
-  -User $cred.UserName -Password $plain -RunLevel Limited | Out-Null
+$mode = $null
+try {
+  $cred = Get-Credential -UserName "$env:USERDOMAIN\$env:USERNAME" -Message 'Windows-Passwort für den Start beim Hochfahren (Abbrechen = Start erst bei Anmeldung)'
+  if (-not $cred) { throw 'abgebrochen' }
+  $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($cred.Password))
+  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) `
+    -Settings $settings -User $cred.UserName -Password $plain -RunLevel Limited -ErrorAction Stop | Out-Null
+  $mode = 'beim Systemstart'
+} catch {
+  Write-Warning "Start beim Systemstart nicht möglich ($($_.Exception.Message)); verwende Start bei Anmeldung."
+  $plain = $null
+  Register-ScheduledTask -TaskName $taskName -Action $action `
+    -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Settings $settings `
+    -User "$env:USERDOMAIN\$env:USERNAME" -RunLevel Limited -ErrorAction Stop | Out-Null
+  $mode = 'bei Anmeldung (PC muss angemeldet sein)'
+}
 $plain = $null
 Start-ScheduledTask -TaskName $taskName
+Start-Sleep -Seconds 3
+try { Invoke-RestMethod "http://localhost:$Port/status" | Out-Null; $running = 'läuft' } catch { $running = 'antwortet noch nicht (Get-ScheduledTask "Ollama Launcher" | Get-ScheduledTaskInfo prüfen)' }
 
 # 6. Ergebnis
 Write-Host ''
 Write-Host "Installiert in:  $target"
-Write-Host "Autostart:       Aufgabe '$taskName' (beim Systemstart), jetzt gestartet"
+Write-Host "Autostart:       Aufgabe '$taskName' ($mode), Helfer $running"
 Write-Host "Start-Helfer:    http://$($env:COMPUTERNAME):$Port"
 Write-Host ''
 Write-Host 'Falls Ollama schon läuft: einmal beenden (Tray-Symbol -> Quit) und neu starten, damit OLLAMA_HOST=0.0.0.0 gilt.'
