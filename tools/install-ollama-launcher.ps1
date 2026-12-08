@@ -27,7 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Write-Host 'install-ollama-launcher v9'
+Write-Host 'install-ollama-launcher v10'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Keine Administratorrechte (Benutzer: $($identity.Name)). Bitte PowerShell per Rechtsklick -> 'Als Administrator ausführen' starten und prüfen, dass die Titelleiste mit 'Administrator:' beginnt." }
@@ -75,6 +75,12 @@ foreach ($rule in @(@('Ollama Launcher', $Port), @('Ollama', 11434))) {
 
 # Die Ollama-Tray-App bindet sonst nur an localhost und ist vom Pi aus nicht erreichbar.
 [Environment]::SetEnvironmentVariable('OLLAMA_HOST', '0.0.0.0', 'User')
+
+# Laufenden alten Helfer beenden, sonst bleibt die alte Version aktiv (Port 11435 belegt).
+Stop-ScheduledTask -TaskName 'Ollama Launcher' -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+  Where-Object { $_.CommandLine -like '*ollama-launcher.ps1*' -and $_.ProcessId -ne $PID } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 # 5. Autostart: bevorzugt beim Systemstart (auch ohne Anmeldung, braucht das Windows-Passwort),
 # sonst beim Anmelden (ohne Passwort, z. B. bei PIN-/Microsoft-Konto ohne Kennwort).
