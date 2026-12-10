@@ -12,14 +12,16 @@ const STATE_TEXT: Record<Exclude<OllamaState, 'online'>, string> = {
 
 interface Props {
   anchorEl: HTMLElement | null;
-  from: string;
-  to: string;
+  kind: 'diet' | 'weight';
+  from?: string;
+  to?: string;
   onClose: () => void;
 }
 
 // Analyses the nutrition of the period with the LLM (data + web search) and
 // lists recommendations. The optional prompt says why the user wants to optimize.
-export default function OptimizeDietPopover({ anchorEl, from, to, onClose }: Props) {
+export default function OptimizeDietPopover({ anchorEl, kind, from = '', to = '', onClose }: Props) {
+  const weight = kind === 'weight';
   const [state, setState] = useState<OllamaState | 'checking'>('checking');
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,7 +49,7 @@ export default function OptimizeDietPopover({ anchorEl, from, to, onClose }: Pro
     setError(null);
     setAdvice(null);
     try {
-      setAdvice(await optimizeApi.run(from, to, prompt.trim()));
+      setAdvice(await optimizeApi.run(kind, from, to, prompt.trim()));
     } catch (err) {
       setError(errorMessage(err, 'Analyse fehlgeschlagen.'));
     } finally {
@@ -65,7 +67,7 @@ export default function OptimizeDietPopover({ anchorEl, from, to, onClose }: Pro
       slotProps={{ paper: { sx: { width: 'min(94vw, 560px)', maxHeight: '80vh', p: 2 } } }}
     >
       <Stack spacing={1.5}>
-        <Typography variant="subtitle1">Ernährung optimieren ({from} bis {to})</Typography>
+        <Typography variant="subtitle1">{weight ? 'Was war los?' : `Ernährung optimieren (${from} bis ${to})`}</Typography>
         {state === 'checking' ? (
           <Alert severity="info" icon={<CircularProgress size={18} />}>Prüfe, ob Ollama erreichbar ist …</Alert>
         ) : state === 'online' ? (
@@ -79,8 +81,8 @@ export default function OptimizeDietPopover({ anchorEl, from, to, onClose }: Pro
           size="small"
           multiline
           minRows={2}
-          label="Grund / Wunsch (optional)"
-          placeholder="z.B. Ich bin in letzter Zeit viel müde"
+          label={weight ? 'Frage (optional)' : 'Grund / Wunsch (optional)'}
+          placeholder={weight ? 'z.B. Ich war jeden Tag unter den Kalorien, wieso ging mein Gewicht trotzdem hoch?' : 'z.B. Ich bin in letzter Zeit viel müde'}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           disabled={busy}

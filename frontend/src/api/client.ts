@@ -161,14 +161,15 @@ export const plateApi = {
 };
 
 export const suggestApi = {
-  meal: (date: string, exclude: string[] = []) =>
-    api.post<MealSuggestion>('/suggest/meal', { date, exclude }).then((r) => r.data),
+  meal: (date: string, avoid: string[] = []) =>
+    api.post<MealSuggestion>('/suggest/meal', { date, avoid }, { timeout: 3 * 60 * 1000 }).then((r) => r.data),
 };
 
 export const optimizeApi = {
   // Runs as a server-side job (LLM + web search take minutes); polls until done.
-  run: async (from: string, to: string, prompt = '') => {
-    const { jobId } = (await api.post<{ jobId: string }>('/optimize', { from, to, prompt })).data;
+  // kind 'weight' ("Was war los?") derives the period from the last two weights.
+  run: async (kind: 'diet' | 'weight', from: string, to: string, prompt = '') => {
+    const { jobId } = (await api.post<{ jobId: string }>('/optimize', { kind, from, to, prompt })).data;
     const deadline = Date.now() + 8 * 60 * 1000;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 2500));

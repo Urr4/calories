@@ -176,6 +176,7 @@ export interface NutrientNeeds {
 }
 
 export interface MealSuggestion {
+  name: string;
   items: (Nutrients & { ingredientId: string; name: string; quantityG: number })[];
   total: Nutrients;
   consumed: Nutrients;

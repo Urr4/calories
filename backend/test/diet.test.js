@@ -7,49 +7,31 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { suggestMeal } = require('../src/suggest');
+const { resolveDish, mealGoal } = require('../src/suggest');
 
 const targets = {
   min: { calories: 1600, saltG: 4.8, proteinG: 64, fatG: 56, carbsG: 200 },
   ideal: { calories: 2000, saltG: 6, proteinG: 80, fatG: 70, carbsG: 250 },
   max: { calories: 2400, saltG: 7.2, proteinG: 96, fatG: 84, carbsG: 300 },
 };
-const ing = (id, name, kcal, protein, carbs, fat, salt) => ({
-  id, name, calories_per_100g: kcal, protein_per_100g: protein, carbs_per_100g: carbs, fat_per_100g: fat, salt_per_100g: salt,
+const ing = (id, name, kcal) => ({
+  id, name, calories_per_100g: kcal, protein_per_100g: 10, carbs_per_100g: 10, fat_per_100g: 5, salt_per_100g: 0.1,
 });
-const ingredients = [
-  ing('rice', 'Reis', 130, 2.7, 28, 0.3, 0),
-  ing('chicken', 'Hähnchenbrust', 110, 23, 0, 1.5, 0.2),
-  ing('salami', 'Salami', 450, 25, 1, 38, 4.5),
-  ing('oil', 'Olivenöl', 884, 0, 0, 100, 0),
-  ing('broccoli', 'Brokkoli', 34, 2.8, 7, 0.4, 0.02),
-];
+const stored = [ing('r', 'Reis', 130), ing('h', 'Hähnchenbrust', 110), ing('b', 'Brokkoli', 34)];
 const zero = { calories: 0, proteinG: 0, carbsG: 0, fatG: 0, saltG: 0 };
 
-test('suggestion fills the gap and avoids salty food', () => {
-  const s = suggestMeal({ ingredients, consumed: zero, targets });
-  assert.ok(s.items.length >= 2);
-  assert.ok(s.total.calories > 300 && s.total.calories < 900, `kcal ${s.total.calories}`);
-  assert.ok(s.total.saltG <= 2.4, `salt ${s.total.saltG}`);
-  const salty = suggestMeal({ ingredients, consumed: { ...zero, saltG: 7 }, targets });
-  assert.deepStrictEqual(salty.over, ['saltG']);
-  assert.ok(!salty.items.some((i) => i.name === 'Salami'), 'salt is already over: no salami');
-  assert.ok(salty.total.saltG < 0.5, `salt ${salty.total.saltG}`);
+test('goal is a part of what is missing; reached nutrients are reported as over', () => {
+  const g = mealGoal({ ...zero, saltG: 7 }, targets);
+  assert.deepStrictEqual(g.over, ['saltG']);
+  assert.strictEqual(g.goal.calories, 800);
 });
 
-test('nutrients already over the ideal value are avoided', () => {
-  const s = suggestMeal({ ingredients, consumed: { ...zero, fatG: 90, calories: 1200 }, targets });
-  assert.deepStrictEqual(s.over, ['fatG']);
-  assert.ok(!s.items.some((i) => i.name === 'Olivenöl' || i.name === 'Salami'));
-  assert.ok(s.total.fatG < 10, `fat ${s.total.fatG}`);
-});
-
-test('exclude yields a different suggestion; nothing to add when all is reached', () => {
-  const a = suggestMeal({ ingredients, consumed: zero, targets });
-  const b = suggestMeal({ ingredients, consumed: zero, targets, exclude: a.items.map((i) => i.ingredientId) });
-  assert.ok(b.items.every((i) => !a.items.some((x) => x.ingredientId === i.ingredientId)));
-  const full = suggestMeal({ ingredients, consumed: { calories: 2500, proteinG: 100, carbsG: 300, fatG: 80, saltG: 7 }, targets });
-  assert.deepStrictEqual(full.items, []);
+test('resolveDish maps names, drops unknown ones and scales towards the calorie goal', () => {
+  const goal = { calories: 600, proteinG: 30, carbsG: 60, fatG: 15, saltG: 1 };
+  const d = resolveDish({ name: 'Hähnchen mit Reis', items: [
+    { name: 'hähnchenbrust', quantityG: 150 }, { name: 'Reis', quantityG: 150 }, { name: 'Gyros', quantityG: 100 }] }, stored, goal);
+  assert.deepStrictEqual(d.items.map((i) => i.name), ['Hähnchenbrust', 'Reis']);
+  assert.ok(d.total.calories > 450 && d.total.calories < 750, `kcal ${d.total.calories}`);
 });
 
 let ollamaSrv, webSrv, server, base, dir, chatCalls;
@@ -67,6 +49,9 @@ before(async () => {
       if (req.url !== '/api/chat') return res.end('{"models":[]}');
       const p = JSON.parse(body);
       chatCalls.push(p);
+      if (/EIN kleines/.test(p.messages[0].content)) {
+        return reply(res, { name: 'Salami-Reis', items: [{ name: 'Reis', quantity_g: 200 }, { name: 'Gyros', quantity_g: 50 }, { name: 'Salami', quantity_g: 30 }] });
+      }
       if (/Websuchen/.test(p.messages[0].content)) {
         return reply(res, { findings: [{ topic: 'Salz', issue: 'Salami täglich' }], queries: ['Salami Alternativen weniger Salz'] });
       }
@@ -115,15 +100,19 @@ async function seed() {
   assert.strictEqual(m.status, 201);
 }
 
-test('POST /api/suggest/meal uses stored ingredients and today\'s intake', async () => {
+test('POST /api/suggest/meal: LLM dish from stored ingredients only, avoid and over are sent', async () => {
+  chatCalls = [];
   const empty = await post('/api/suggest/meal', { date: '2026-01-05' });
   assert.strictEqual(empty.status, 409);
   await seed();
-  const res = await post('/api/suggest/meal', { date: '2026-01-05' });
+  const res = await post('/api/suggest/meal', { date: '2026-01-05', avoid: ['Hähnchen-Pfanne'] });
   assert.strictEqual(res.status, 200);
   const s = await res.json();
+  assert.strictEqual(s.name, 'Salami-Reis');
   assert.strictEqual(s.consumed.calories, 710);
-  assert.ok(s.items.length > 0 && s.items.every((i) => i.ingredientId && i.quantityG > 0));
+  assert.deepStrictEqual(s.items.map((i) => i.name).sort(), ['Reis', 'Salami']);
+  assert.ok(s.items.every((i) => i.ingredientId && i.quantityG > 0));
+  assert.ok(chatCalls[0].messages[1].content.includes('Hähnchen-Pfanne'));
   assert.strictEqual((await post('/api/suggest/meal', { date: 'x' })).status, 400);
 });
 
@@ -145,7 +134,12 @@ test('optimization: plan -> web search -> advice, with the user prompt', async (
   assert.deepStrictEqual(job.recommendations[0].sources, [{ title: 'Aufschnitt-Vergleich', url: 'https://example.org/a' }]);
   assert.strictEqual(chatCalls.length, 2);
   assert.ok(chatCalls.every((c) => c.messages[1].content.includes('viel müde')));
-  assert.ok(chatCalls[0].messages[1].content.includes('Salami'));
+  const data = chatCalls[0].messages[1].content;
+  assert.ok(data.includes('Salami'));
+  assert.match(data, /Durchschnitt pro Tag/);
+  assert.match(data, /Erhaltungsbedarf/);
+  assert.match(data, /Anteil \d+ % kcal/);
+  assert.match(data, /Salz: [\d.]+ g \(höchstens 6\) -> im Zielbereich/);
   assert.ok(chatCalls[1].messages[1].content.includes('Putenbrust hat weniger Salz'));
 });
 
@@ -160,4 +154,35 @@ test('optimization: empty period and bad input are rejected readably', async () 
   }
   assert.strictEqual(job.status, 'error');
   assert.match(job.error, /keine Mahlzeiten/);
+});
+
+test('"Was war los?": needs two weights, only when not lost; analyses meals since the last measurement', async () => {
+  const run = (body) => post('/api/optimize', { kind: 'weight', ...body });
+  assert.strictEqual((await run({})).status, 409);
+  for (const kg of [100, 99]) await post('/api/weights', { weightKg: kg });
+  assert.strictEqual((await run({})).status, 409, 'weight dropped');
+  const w = await post('/api/weights', { weightKg: 99.5 });
+  assert.strictEqual(w.status, 201);
+  chatCalls = [];
+  const { jobId } = await (await run({ prompt: 'Ich war immer unter den Kalorien' })).json();
+  let job;
+  for (let i = 0; i < 100; i += 1) {
+    job = await (await fetch(`${base}/api/optimize/${jobId}`)).json();
+    if (job.status !== 'pending') break;
+    await sleep(100);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const ings = await (await fetch(`${base}/api/ingredients`)).json();
+  await post('/api/meals', { date: today, text: 'Reis', items: [{ ingredientId: ings[0].id, quantityG: 100 }] });
+  const second = await (await run({ prompt: 'Ich war immer unter den Kalorien' })).json();
+  for (let i = 0; i < 100; i += 1) {
+    job = await (await fetch(`${base}/api/optimize/${second.jobId}`)).json();
+    if (job.status !== 'pending') break;
+    await sleep(100);
+  }
+  assert.strictEqual(job.status, 'done', JSON.stringify(job));
+  const data = chatCalls[0].messages[1].content;
+  assert.match(data, /99 kg am .* jetzt 99.5 kg/);
+  assert.match(data, /Ich war immer unter den Kalorien/);
+  assert.ok(/Ursachen/.test(chatCalls[0].messages[0].content));
 });

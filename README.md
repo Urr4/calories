@@ -24,12 +24,18 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 - **Nährstoffe-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
   wählbaren Zeitraum. „Ernährung optimieren“ (Popover, prüft Ollama, optionaler Anlass
   wie „ich bin oft müde“) lässt ein Sprachmodell Nährwerte, Mahlzeiten und Zutaten
-  des Zeitraums auswerten, per Websuche Alternativen suchen (z. B. Salami durch
-  salzärmeren Aufschnitt ersetzen) und Empfehlungen mit Quellen geben.
-- **Mahlzeiten vorschlagen** (Button unter dem Eingabefeld): schlägt aus den bereits
-  gespeicherten Zutaten eine Mahlzeit vor, die die heutigen Nährwerte Richtung Ideal
-  bringt; Nährwerte, die schon erreicht/überschritten sind, kommen möglichst nicht vor.
-  Wird berechnet (kein Sprachmodell), „Anderer Vorschlag“ und direktes Eintragen möglich.
+  des Zeitraums auswerten – bezogen auf Alter, Gewicht, Größe, Aktivität und Abnehmziel
+  aus „Ich“ (Tagesdurchschnitte gegen den persönlichen Bedarf, Anteil einzelner
+  Lebensmittel an Salz/Kalorien/Fett) –, per Websuche Alternativen suchen (z. B.
+  Schinken durch salzärmeren Aufschnitt ersetzen) und eine kompakte Rückmeldung geben.
+- **Was war los?** (Button unter „Ich“, sobald das neue Gewicht gleich oder höher als
+  die letzte Messung ist): Popover mit optionaler Frage; wertet die Ernährung seit der
+  letzten Messung plus Websuche aus (Kalorienbilanz, Salz/Wasser, Datenlücken …).
+- **Mahlzeiten vorschlagen** (Button unter dem Eingabefeld): das Sprachmodell stellt aus
+  den bereits gespeicherten Zutaten ein kleines, schlüssiges Gericht zusammen, das die
+  heutigen Nährwerte grob Richtung Ideal bringt; die Mengen werden danach Richtung
+  Kalorienziel skaliert. Bereits erreichte Nährwerte kommen möglichst nicht vor.
+  „Anderer Vorschlag“ und direktes Eintragen möglich.
 - **Zutatenliste oder Gericht**: Ein Schalter beim Eintragen unterscheidet
   Zutatenliste (Zerlegung in Zutaten wie oben) und fertiges Gericht. Ein Gericht
   wird als Ganzes (auch in anderer Schreibweise, per LLM) in der eigenen DB

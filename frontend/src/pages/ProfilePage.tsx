@@ -4,6 +4,7 @@ import {
   DialogTitle, Stack, Table, TableBody, TableCell, TableRow, TextField, Typography,
 } from '@mui/material';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import OptimizeDietPopover from '../components/OptimizeDietPopover';
 import { errorMessage, profileApi, weightsApi } from '../api/client';
 import type { NutrientNeeds, Profile, WeightEntry } from '../types';
 
@@ -64,10 +65,13 @@ export default function ProfilePage({ profile, onWeightChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [needs, setNeeds] = useState<NutrientNeeds | null>(null);
+  const [latest, setLatest] = useState<WeightEntry[]>([]);
+  const [whyAnchor, setWhyAnchor] = useState<HTMLElement | null>(null);
 
   const load = useCallback(async () => {
     try {
       setEntries(await weightsApi.list({ from: from || undefined, to: to || undefined }));
+      setLatest(await weightsApi.list());
     } catch (err) {
       setError(errorMessage(err, 'Gewichte konnten nicht geladen werden.'));
     }
@@ -76,6 +80,10 @@ export default function ProfilePage({ profile, onWeightChanged }: Props) {
   useEffect(() => {
     if (!from || !to || from <= to) load();
   }, [load, from, to]);
+
+  const last = latest[latest.length - 1];
+  const prev = latest[latest.length - 2];
+  const notLost = !!last && !!prev && last.weightKg >= prev.weightKg;
 
   const weight = Number(input.replace(',', '.'));
 
@@ -130,8 +138,14 @@ export default function ProfilePage({ profile, onWeightChanged }: Props) {
                 Speichern
               </Button>
             </Box>
+            {notLost && (
+              <Button sx={{ mt: 1 }} variant="outlined" onClick={(e) => setWhyAnchor(e.currentTarget)}>
+                Was war los?
+              </Button>
+            )}
           </CardContent>
         </Card>
+        <OptimizeDietPopover anchorEl={whyAnchor} kind="weight" onClose={() => setWhyAnchor(null)} />
 
         <Card>
           <CardContent>

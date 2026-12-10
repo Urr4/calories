@@ -1,16 +1,15 @@
-// Meal suggestion from the user's own ingredients: a small deterministic
-// search (a LLM is bad at arithmetic) that fills the gap between what was eaten
-// today and the ideal targets.
+// Meal suggestion from the user's own ingredients. The LLM composes a small,
+// coherent dish; the amounts are then checked and scaled here (a LLM is bad at
+// arithmetic) so the dish roughly hits what is still missing today.
+const { nameKey } = require('./util');
 
 const FIELDS = ['calories', 'proteinG', 'carbsG', 'fatG', 'saltG'];
 const MEAL_SHARE = 0.4; // one meal covers at most this share of a day's ideal
-const STEP_G = 10;
-const MIN_G = 10;
-const MAX_G = 400;
-const MAX_ITEMS = 5;
-const MAX_TOTAL_G = 800;
-const WEIGHT = { calories: 1, proteinG: 1.5, carbsG: 1, fatG: 1, saltG: 3 };
-const OVER_WEIGHT = 6;
+const SCALE_TOLERANCE = 0.25;
+const MAX_LIST = 120;
+
+const round1 = (v) => Math.round(v * 10) / 10;
+const zeros = () => Object.fromEntries(FIELDS.map((f) => [f, 0]));
 
 const perG = (ing) => ({
   calories: ing.calories_per_100g / 100,
@@ -20,93 +19,76 @@ const perG = (ing) => ({
   saltG: ing.salt_per_100g / 100,
 });
 
-function context(consumed, targets) {
+// What one meal should roughly contain, and which nutrients are already at/over the ideal.
+function mealGoal(consumed, targets) {
   const goal = {};
   const over = [];
   for (const f of FIELDS) {
     const rest = Math.max(targets.ideal[f] - consumed[f], 0);
-    goal[f] = { target: Math.min(rest, MEAL_SHARE * targets.ideal[f]), over: consumed[f] >= targets.ideal[f] };
-    if (goal[f].over) over.push(f);
+    goal[f] = Math.round(Math.min(rest, MEAL_SHARE * targets.ideal[f]) * 10) / 10;
+    if (consumed[f] >= targets.ideal[f]) over.push(f);
   }
   return { goal, over };
 }
 
-// 0 = the meal hits the gap exactly. Nutrients already at/over the ideal value
-// are penalized for every gram they get; salt is a limit (less is fine).
-function score(sum, ctx, targets) {
-  let total = 0;
-  for (const f of FIELDS) {
-    const { target, over } = ctx.goal[f];
-    const ideal = targets.ideal[f];
-    const a = sum[f];
-    if (over) total += OVER_WEIGHT * (a / ideal) ** 2;
-    else if (f === 'saltG') total += WEIGHT[f] * (Math.max(a - target, 0) / ideal) ** 2 + 0.2 * (a / ideal) ** 2;
-    else total += WEIGHT[f] * ((a - target) / ideal) ** 2;
-  }
-  return total;
+// Compact ingredient list for the prompt (names must be reused exactly).
+function ingredientList(ingredients) {
+  return ingredients.slice(0, MAX_LIST).map((i) =>
+    `- ${i.name}: ${Math.round(i.calories_per_100g)} kcal, Eiweiß ${round1(i.protein_per_100g)}, KH ${round1(i.carbs_per_100g)}, Fett ${round1(i.fat_per_100g)}, Salz ${round1(i.salt_per_100g)} (je 100 g)`
+  ).join('\n');
 }
 
-function suggestMeal({ ingredients, consumed, targets, exclude = [] }) {
-  const ctx = context(consumed, targets);
-  const skip = new Set(exclude);
-  const candidates = ingredients
-    .filter((i) => !skip.has(i.id))
-    .map((i) => ({ ing: i, per: perG(i) }))
-    .filter((c) => FIELDS.some((f) => c.per[f] > 0));
-
-  const chosen = []; // { c, g }
-  const sumOf = (list) => {
-    const s = Object.fromEntries(FIELDS.map((f) => [f, 0]));
-    for (const { c, g } of list) for (const f of FIELDS) s[f] += c.per[f] * g;
-    return s;
+// Maps the model's items to stored ingredients (exact name, else unique prefix/containment),
+// drops unknown or duplicate names and scales the amounts towards the calorie goal.
+function resolveDish(dish, ingredients, goal) {
+  const byKey = new Map(ingredients.map((i) => [nameKey(i.name), i]));
+  const find = (name) => {
+    const k = nameKey(name);
+    if (byKey.has(k)) return byKey.get(k);
+    const near = ingredients.filter((i) => nameKey(i.name).startsWith(k) || k.startsWith(nameKey(i.name)));
+    return near.length === 1 ? near[0] : null;
   };
-  const weightOf = (list) => list.reduce((a, x) => a + x.g, 0);
-  let best = score(sumOf(chosen), ctx, targets);
-
-  for (let round = 0; round < MAX_ITEMS; round += 1) {
-    let pick = null;
-    for (const c of candidates) {
-      if (chosen.some((x) => x.c === c)) continue;
-      for (let g = MIN_G; g <= MAX_G; g += STEP_G) {
-        const next = [...chosen, { c, g }];
-        if (weightOf(next) > MAX_TOTAL_G) break;
-        const s = score(sumOf(next), ctx, targets);
-        if (s < best - 0.002 && (!pick || s < pick.s)) pick = { c, g, s };
-      }
-    }
-    if (!pick) break;
-    chosen.push({ c: pick.c, g: pick.g });
-    best = pick.s;
-    // Re-tune all amounts with the new item in the mix.
-    for (let pass = 0; pass < 2; pass += 1) {
-      for (const item of chosen) {
-        for (let g = MIN_G; g <= MAX_G; g += STEP_G) {
-          if (g === item.g) continue;
-          const prev = item.g;
-          item.g = g;
-          const s = weightOf(chosen) <= MAX_TOTAL_G ? score(sumOf(chosen), ctx, targets) : Infinity;
-          if (s < best - 1e-9) best = s; else item.g = prev;
-        }
-      }
+  const used = new Set();
+  let chosen = [];
+  for (const it of dish.items) {
+    const ing = find(it.name);
+    const g = Number(it.quantityG);
+    if (!ing || used.has(ing.id) || !(g > 0)) continue;
+    used.add(ing.id);
+    chosen.push({ ing, g: Math.min(g, 600) });
+  }
+  const kcal = () => chosen.reduce((a, c) => a + perG(c.ing).calories * c.g, 0);
+  if (chosen.length && goal.calories > 0 && kcal() > 0) {
+    const ratio = goal.calories / kcal();
+    if (ratio < 1 - SCALE_TOLERANCE || ratio > 1 + SCALE_TOLERANCE) {
+      const f = Math.min(Math.max(ratio, 0.4), 1.6);
+      chosen = chosen.map((c) => ({ ...c, g: Math.max(Math.round((c.g * f) / 10) * 10, 10) }));
     }
   }
+  chosen = chosen.map((c) => ({ ...c, g: Math.max(Math.round(c.g / 5) * 5, 5) }));
+  const total = zeros();
+  const items = chosen.map(({ ing, g }) => {
+    const per = perG(ing);
+    const row = { ingredientId: ing.id, name: ing.name, quantityG: g };
+    for (const f of FIELDS) { row[f] = round1(per[f] * g); total[f] += per[f] * g; }
+    return row;
+  });
+  return { name: String(dish.name || '').trim(), items, total: Object.fromEntries(FIELDS.map((f) => [f, round1(total[f])])) };
+}
 
-  const round1 = (v) => Math.round(v * 10) / 10;
-  const total = sumOf(chosen);
-  const items = chosen.map(({ c, g }) => ({
-    ingredientId: c.ing.id,
-    name: c.ing.name,
-    quantityG: g,
-    ...Object.fromEntries(FIELDS.map((f) => [f, round1(c.per[f] * g)])),
-  }));
+function buildResult(dish, consumed, targets, over, goal) {
+  const after = {};
+  for (const f of FIELDS) after[f] = round1(consumed[f] + dish.total[f]);
   return {
-    items,
-    total: Object.fromEntries(FIELDS.map((f) => [f, round1(total[f])])),
+    name: dish.name,
+    items: dish.items,
+    total: dish.total,
     consumed: Object.fromEntries(FIELDS.map((f) => [f, round1(consumed[f])])),
-    after: Object.fromEntries(FIELDS.map((f) => [f, round1(consumed[f] + total[f])])),
+    after,
     ideal: targets.ideal,
-    over: ctx.over,
+    goal,
+    over,
   };
 }
 
-module.exports = { suggestMeal, FIELDS };
+module.exports = { mealGoal, ingredientList, resolveDish, buildResult, FIELDS };

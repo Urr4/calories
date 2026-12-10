@@ -74,7 +74,7 @@ export default function PeriodPage() {
           </Button>
         </CardContent>
       </Card>
-      <OptimizeDietPopover anchorEl={optAnchor} from={from} to={to} onClose={() => setOptAnchor(null)} />
+      <OptimizeDietPopover anchorEl={optAnchor} kind="diet" from={from} to={to} onClose={() => setOptAnchor(null)} />
 
       <Box sx={{ overflowX: 'auto' }}>
         <Table size="small">
