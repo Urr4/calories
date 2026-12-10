@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 
+const { readTargets } = require('./targets');
 const router = express.Router();
 
 const ACTIVITY = {
@@ -100,7 +101,11 @@ function computeNeeds(p, weightKg, now = new Date()) {
 router.get('/needs', (req, res) => {
   const weight = currentWeight();
   if (weight == null) return res.status(400).json({ error: 'Kein Gewicht erfasst' });
-  res.json(computeNeeds(readProfile(), weight));
+  const needs = computeNeeds(readProfile(), weight);
+  // Own protein target instead of 1.6 g/kg, which is far too high at a high body weight.
+  needs.proteinG = Math.round(readTargets().ideal.proteinG);
+  needs.carbsG = Math.max(Math.round((needs.calories - needs.proteinG * 4 - needs.fatG * 9) / 4), 0);
+  res.json(needs);
 });
 
 module.exports = router;

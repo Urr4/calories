@@ -3,6 +3,7 @@ const db = require('../db');
 const ollama = require('../ollama');
 const websearch = require('../websearch');
 const { readProfile, computeNeeds } = require('./profile');
+const { readTargets } = require('./targets');
 
 const router = express.Router();
 
@@ -49,6 +50,9 @@ function collect(from, to, header = '') {
   if (!logged.n) throw new Error('Im gewählten Zeitraum sind keine Mahlzeiten eingetragen.');
   const weight = db.get('SELECT weight_kg FROM weights ORDER BY entry_date DESC, created_at DESC, rowid DESC LIMIT 1')?.weight_kg ?? 121;
   const needs = computeNeeds(readProfile(), weight);
+  needs.proteinG = Math.round(readTargets().ideal.proteinG);
+  needs.carbsG = Math.max(Math.round((needs.calories - needs.proteinG * 4 - needs.fatG * 9) / 4), 0);
+  const proteinRange = readTargets();
   const avg = (v) => r1(v / logged.n);
   const a = { calories: avg(logged.calories), proteinG: avg(logged.protein), carbsG: avg(logged.carbs), fatG: avg(logged.fat), saltG: avg(logged.salt) };
   const total = dayCount(from, to);
@@ -76,7 +80,7 @@ function collect(from, to, header = '') {
     `Zeitraum ${from} bis ${to}: Einträge an ${logged.n} von ${total} Tagen${logged.n < total ? ' (an den übrigen Tagen wurde nichts eingetragen, die Daten sind dort unvollständig)' : ''}.`,
     'Durchschnitt pro Tag (über die Tage mit Einträgen):',
     `- Kalorien: ${a.calories} kcal = ${pct(a.calories, needs.calories)} % des Bedarfs (${needs.calories}) -> ${status(a.calories, needs.calories)}; Bilanz gegenüber Erhaltungsbedarf ${Math.round(a.calories - needs.maintenanceCalories)} kcal pro Tag`,
-    `- Eiweiß: ${a.proteinG} g (Bedarf ${needs.proteinG}) -> ${status(a.proteinG, needs.proteinG)}`,
+    `- Eiweiß: ${a.proteinG} g (Bedarf ${needs.proteinG}) -> ${a.proteinG < proteinRange.min.proteinG ? 'ZU NIEDRIG' : a.proteinG > proteinRange.max.proteinG ? 'ZU HOCH' : 'im Zielbereich'} (eigenes Eiweißziel ${needs.proteinG} g, Spanne ${proteinRange.min.proteinG}-${proteinRange.max.proteinG} g)`,
     `- Kohlenhydrate: ${a.carbsG} g (Bedarf ${needs.carbsG}) -> ${status(a.carbsG, needs.carbsG)}`,
     `- Fett: ${a.fatG} g (Bedarf ${needs.fatG}) -> ${status(a.fatG, needs.fatG)}`,
     `- Salz: ${a.saltG} g (höchstens ${needs.saltG}) -> ${status(a.saltG, needs.saltG, { limit: true })}`,
