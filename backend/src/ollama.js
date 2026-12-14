@@ -380,22 +380,25 @@ const PROMPTS = {
   weight: { plan: WEIGHT_PLAN_PROMPT, advice: WEIGHT_ADVICE_PROMPT },
 };
 
-const DISH_PROMPT = `Du stellst aus den vorhandenen Zutaten EIN kleines, in sich schlüssiges Gericht oder einen Snack zusammen, wie man ihn wirklich essen würde (z.B. "Haferflocken mit Milch und Apfel", "Hähnchen mit Reis und Brokkoli", "Brot mit Frischkäse und Gurke").
-Antworte ausschließlich mit JSON der Form {"name":"Name des Gerichts","items":[{"name":"Zutat","quantity_g":150}]}.
+const DISH_PROMPT = `Du schlägst EIN schnelles, einfaches Gericht oder einen Snack vor, der aus den vorhandenen Zutaten mit wenig Aufwand entsteht (z.B. "Haferflocken mit Milch und Apfel", "Brot mit Frischkäse und Gurke", "Quark mit Beeren", "Reis mit Hähnchen und Brokkoli aus der Pfanne").
+Antworte ausschließlich mit JSON der Form {"name":"Name des Gerichts","prep":"Zubereitung in einem kurzen Satz","items":[{"name":"Zutat","quantity_g":150}]}.
 Regeln:
-- Verwende nur Zutaten aus der Liste, mit genau der dortigen Schreibweise. 2 bis 5 Zutaten, die geschmacklich und kulinarisch zusammenpassen. Keine absurden Kombinationen (z.B. Eiweißpulver mit Gyros und Senf), nichts aus der Liste "nur weil es passt".
-- Realistische Portionen in Gramm für eine Person (Öl, Soßen, Gewürze nur kleine Mengen).
-- Die Nährwerte des Gerichts sollen grob die Zielwerte treffen (die Mengen werden danach noch angepasst); schlüssig zu sein ist wichtiger als ein genauer Treffer.
-- Nährwerte, die heute schon erreicht oder überschritten sind, sollen im Gericht möglichst wenig vorkommen.
+- Schnell und einfach: höchstens ca. 10-15 Minuten, wenig Vorbereitung (schneiden, mischen, kurz erhitzen), keine aufwendigen Rezepte. "prep" nennt die Handgriffe knapp.
+- Verwende nur Zutaten aus der Liste, mit genau der dortigen Schreibweise. 2 bis 4 Zutaten, die geschmacklich zusammenpassen. Keine absurden Kombinationen (z.B. Eiweißpulver mit Gyros und Senf), nichts "nur weil es passt". Zutaten mit "[geschätzt]" nur im Notfall.
+- Nährstoffe unter "Wenig davon": davon soll das Gericht möglichst wenig enthalten, idealerweise nichts; nimm Zutaten mit niedrigem Wert dafür.
+- Nährstoffe unter "Mehr davon": heute noch zu wenig; nimm Zutaten mit hohem Wert dafür.
+- Realistische Portionen in Gramm für eine Person (Öl, Soßen, Gewürze nur kleine Mengen). Die Nährwerte sollen grob die Zielwerte treffen (Mengen werden danach noch angepasst); schlüssig, einfach und passend zur Vorgabe ist wichtiger als ein genauer Treffer.
 - Schlage keines der Gerichte vor, die unter "Nicht nochmal" stehen.`;
 
 const GOAL_LABEL = { calories: 'kcal', proteinG: 'g Eiweiß', carbsG: 'g Kohlenhydrate', fatG: 'g Fett', saltG: 'g Salz' };
 
 // Composes a small coherent dish from the ingredient list; returns { name, items:[{name, quantityG}] }.
-async function suggestDish({ list, goal, over = [], avoid = [] }) {
+async function suggestDish({ list, goal, limit = [], boost = [], avoid = [] }) {
   const goalText = Object.entries(GOAL_LABEL).map(([f, l]) => `${goal[f]} ${l}`).join(', ');
   const parts = [`Zutaten:\n${list}`, `Zielwerte für das Gericht (grob): ${goalText}`];
-  if (over.length) parts.push(`Heute schon erreicht/überschritten (meiden): ${over.map((f) => GOAL_LABEL[f].replace(/^g /, '')).join(', ')}`);
+  const label = (f) => GOAL_LABEL[f].replace(/^g /, '');
+  if (limit.length) parts.push(`Wenig davon (heute schon viel/genug): ${limit.map(label).join(', ')}`);
+  if (boost.length) parts.push(`Mehr davon (heute noch zu wenig): ${boost.map(label).join(', ')}`);
   if (avoid.length) parts.push(`Nicht nochmal: ${avoid.join('; ')}`);
   const content = await chat('dish', {
     options: { temperature: 0.7, num_ctx: 8192 },
@@ -405,7 +408,7 @@ async function suggestDish({ list, goal, over = [], avoid = [] }) {
   const items = (Array.isArray(parsed?.items) ? parsed.items : [])
     .map((i) => ({ name: String(i?.name ?? '').trim(), quantityG: Number(i?.quantity_g ?? i?.quantityG) }))
     .filter((i) => i.name && Number.isFinite(i.quantityG) && i.quantityG > 0);
-  return { name: String(parsed?.name ?? '').trim(), items };
+  return { name: String(parsed?.name ?? '').trim(), prep: String(parsed?.prep ?? '').trim(), items };
 }
 
 function parseJson(content, what) {

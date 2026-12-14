@@ -37,11 +37,12 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 - **Was war los?** (Button unter „Ich“, sobald das neue Gewicht gleich oder höher als
   die letzte Messung ist): Popover mit optionaler Frage; wertet die Ernährung seit der
   letzten Messung plus Websuche aus (Kalorienbilanz, Salz/Wasser, Datenlücken …).
-- **Mahlzeiten vorschlagen** (Button unter dem Eingabefeld): das Sprachmodell stellt aus
-  den bereits gespeicherten Zutaten ein kleines, schlüssiges Gericht zusammen, das die
-  heutigen Nährwerte grob Richtung Ideal bringt; die Mengen werden danach Richtung
-  Kalorienziel skaliert. Bereits erreichte Nährwerte kommen möglichst nicht vor.
-  „Anderer Vorschlag“ und direktes Eintragen möglich.
+- **Mahlzeiten vorschlagen** (Button unter dem Eingabefeld): das Sprachmodell schlägt ein
+  schnelles, einfaches Gericht (wenig Vorbereitung, kurzer Zubereitungshinweis) vor, das
+  überwiegend Zutaten mit den Tags „Zutat“ und „Präzise“ nutzt (geschätzte nur, wenn zu
+  wenige präzise existieren). Nährwerte, von denen heute schon viel gegessen wurde, sollen im
+  Gericht kaum vorkommen, bei zu wenig Gegessenem darf es mehr davon enthalten. Mengen werden
+  danach Richtung Kalorienziel skaliert. „Anderer Vorschlag“ und direktes Eintragen möglich.
 - **Zutatenliste oder Gericht**: Ein Schalter beim Eintragen unterscheidet
   Zutatenliste (Zerlegung in Zutaten wie oben) und fertiges Gericht. Ein Gericht
   wird als Ganzes (auch in anderer Schreibweise, per LLM) in der eigenen DB

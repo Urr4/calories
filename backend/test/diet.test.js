@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
-const { resolveDish, mealGoal } = require('../src/suggest');
+const { resolveDish, mealGoal, usableIngredients } = require('../src/suggest');
 
 const targets = {
   min: { calories: 1600, saltG: 4.8, proteinG: 64, fatG: 56, carbsG: 200 },
@@ -24,6 +24,16 @@ test('goal is a part of what is missing; reached nutrients are reported as over'
   const g = mealGoal({ ...zero, saltG: 7 }, targets);
   assert.deepStrictEqual(g.over, ['saltG']);
   assert.strictEqual(g.goal.calories, 800);
+});
+
+test('limit/boost directions; estimated ingredients only when too few precise ones exist', () => {
+  const g = mealGoal({ calories: 1000, proteinG: 20, carbsG: 220, fatG: 50, saltG: 5 }, targets);
+  assert.deepStrictEqual(g.limit.sort(), ['carbsG', 'saltG'].sort());
+  assert.deepStrictEqual(g.boost, ['proteinG']);
+  const est = { ...ing('e', 'Geschätzt', 100), accuracy: 'estimated' };
+  assert.deepStrictEqual(usableIngredients([...stored, est]).length, 4, 'few precise: keep all');
+  const many = Array.from({ length: 6 }, (_, i) => ing(`p${i}`, `P${i}`, 100));
+  assert.ok(!usableIngredients([...many, est]).includes(est));
 });
 
 test('resolveDish maps names, drops unknown ones and scales towards the calorie goal', () => {
@@ -49,8 +59,8 @@ before(async () => {
       if (req.url !== '/api/chat') return res.end('{"models":[]}');
       const p = JSON.parse(body);
       chatCalls.push(p);
-      if (/EIN kleines/.test(p.messages[0].content)) {
-        return reply(res, { name: 'Salami-Reis', items: [{ name: 'Reis', quantity_g: 200 }, { name: 'Gyros', quantity_g: 50 }, { name: 'Salami', quantity_g: 30 }] });
+      if (/EIN schnelles/.test(p.messages[0].content)) {
+        return reply(res, { name: 'Salami-Reis', prep: 'Reis kochen, Salami dazu.', items: [{ name: 'Reis', quantity_g: 200 }, { name: 'Gyros', quantity_g: 50 }, { name: 'Salami', quantity_g: 30 }] });
       }
       if (/Websuchen/.test(p.messages[0].content)) {
         return reply(res, { findings: [{ topic: 'Salz', issue: 'Salami täglich' }], queries: ['Salami Alternativen weniger Salz'] });
@@ -109,6 +119,8 @@ test('POST /api/suggest/meal: LLM dish from stored ingredients only, avoid and o
   assert.strictEqual(res.status, 200);
   const s = await res.json();
   assert.strictEqual(s.name, 'Salami-Reis');
+  assert.strictEqual(s.prep, 'Reis kochen, Salami dazu.');
+  assert.match(chatCalls[0].messages[1].content, /Mehr davon/);
   assert.strictEqual(s.consumed.calories, 710);
   assert.deepStrictEqual(s.items.map((i) => i.name).sort(), ['Reis', 'Salami']);
   assert.ok(s.items.every((i) => i.ingredientId && i.quantityG > 0));

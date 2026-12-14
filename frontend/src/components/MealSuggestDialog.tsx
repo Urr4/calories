@@ -18,7 +18,7 @@ interface Props {
   onSaved: (meal: Meal) => void;
 }
 
-// A small coherent dish the LLM composes from the scanned ingredients for what is still
+// A quick, simple dish the LLM composes from the scanned ingredients for what is still
 // missing today; nutrients already over the ideal are kept low.
 export default function MealSuggestDialog({ open, date, onClose, onSaved }: Props) {
   const [suggestion, setSuggestion] = useState<MealSuggestion | null>(null);
@@ -92,6 +92,7 @@ export default function MealSuggestDialog({ open, date, onClose, onSaved }: Prop
             ) : (
               <>
                 <Typography variant="subtitle1">{suggestion.name}</Typography>
+                {suggestion.prep && <Typography variant="body2" color="text.secondary">{suggestion.prep}</Typography>}
                 <Table size="small">
                   <TableBody>
                     {suggestion.items.map((i) => (
