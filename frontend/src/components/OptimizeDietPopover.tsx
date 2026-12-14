@@ -105,7 +105,14 @@ export default function OptimizeDietPopover({ anchorEl, kind, from = '', to = ''
               <Box key={i} sx={{ mb: 1.5 }}>
                 <Typography variant="subtitle2">{i + 1}. {r.title}</Typography>
                 {r.problem && <Typography variant="body2" color="text.secondary">{r.problem}</Typography>}
-                <Typography variant="body2">{r.advice}</Typography>
+                {r.replace && <Typography variant="body2">Ersetzen/reduzieren: <b>{r.replace}</b></Typography>}
+                {!!r.alternatives?.length && (
+                  <Typography variant="body2">Alternativen: {r.alternatives.join(' · ')}</Typography>
+                )}
+                {!!r.meals?.length && (
+                  <Typography variant="body2">Mahlzeiten-Ideen: {r.meals.join(' · ')}</Typography>
+                )}
+                {r.advice && <Typography variant="body2">{r.advice}</Typography>}
                 {r.sources.map((s) => (
                   <Typography key={s.url} variant="caption" display="block">
                     <Link href={s.url} target="_blank" rel="noopener noreferrer">{s.title || s.url}</Link>

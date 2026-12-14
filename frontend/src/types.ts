@@ -195,5 +195,5 @@ export interface DietAdvice {
   queries: string[];
   webUsed: boolean;
   summary: string;
-  recommendations: { title: string; problem: string; advice: string; sources: { title: string; url: string }[] }[];
+  recommendations: { title: string; problem: string; advice: string; replace?: string; alternatives?: string[]; meals?: string[]; sources: { title: string; url: string }[] }[];
 }

@@ -27,7 +27,9 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   des Zeitraums auswerten – bezogen auf Alter, Gewicht, Größe, Aktivität und Abnehmziel
   aus „Ich“ (Tagesdurchschnitte gegen den persönlichen Bedarf, Anteil einzelner
   Lebensmittel an Salz/Kalorien/Fett) –, per Websuche Alternativen suchen (z. B.
-  Schinken durch salzärmeren Aufschnitt ersetzen) und eine kompakte Rückmeldung geben.
+  Schinken durch salzärmeren Aufschnitt ersetzen) und eine kompakte Rückmeldung geben. Schwerpunkt sind Alternativen: Für jeden Nährstoff,
+  dessen Tagesdurchschnitt zu hoch oder zu niedrig ist, nennt es Ersatz-Lebensmittel und
+  Mahlzeiten-Ideen, die den Überschuss bzw. das Defizit ausgleichen.
 - **Was war los?** (Button unter „Ich“, sobald das neue Gewicht gleich oder höher als
   die letzte Messung ist): Popover mit optionaler Frage; wertet die Ernährung seit der
   letzten Messung plus Websuche aus (Kalorienbilanz, Salz/Wasser, Datenlücken …).
