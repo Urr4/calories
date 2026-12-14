@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -10,12 +11,13 @@ import {
   List,
   ListItemButton,
   ListItemText,
+  MenuItem,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import { errorMessage, ingredientsApi } from '../api/client';
-import type { BarcodeProduct, Ingredient, NutrientsPer100g } from '../types';
+import type { BarcodeProduct, Ingredient, IngredientAccuracy, IngredientKind, NutrientsPer100g } from '../types';
 import BarcodeScanDialog from '../components/BarcodeScanDialog';
 import BarcodeConfirmDialog from '../components/BarcodeConfirmDialog';
 import IngredientPickerDialog from '../components/IngredientPickerDialog';
@@ -37,12 +39,26 @@ const SOURCE_LABEL: Record<Ingredient['source'], string> = {
   manual: 'manuell',
 };
 
+const KIND_LABEL: Record<IngredientKind, string> = { ingredient: 'Zutat', dish: 'Gericht' };
+const ACCURACY_LABEL: Record<IngredientAccuracy, string> = { precise: 'Präzise', estimated: 'Geschätzt' };
+
+function Tags({ i }: { i: Ingredient }) {
+  return (
+    <Stack direction="row" spacing={0.5} component="span" sx={{ display: 'inline-flex', mr: 1, verticalAlign: 'middle' }}>
+      <Chip size="small" label={KIND_LABEL[i.kind]} color={i.kind === 'dish' ? 'secondary' : 'default'} />
+      <Chip size="small" variant="outlined" label={ACCURACY_LABEL[i.accuracy]} color={i.accuracy === 'estimated' ? 'warning' : 'success'} />
+    </Stack>
+  );
+}
+
 function EditDialog({ ingredient, onClose, onChanged }: {
   ingredient: Ingredient;
   onClose: () => void;
   onChanged: () => void;
 }) {
   const [name, setName] = useState(ingredient.name);
+  const [kind, setKind] = useState<IngredientKind>(ingredient.kind);
+  const [accuracy, setAccuracy] = useState<IngredientAccuracy>(ingredient.accuracy);
   const [values, setValues] = useState<Record<Field, string>>(
     Object.fromEntries(FIELDS.map(([k]) => [k, String(ingredient[k])])) as Record<Field, string>
   );
@@ -77,6 +93,14 @@ function EditDialog({ ingredient, onClose, onChanged }: {
             Werte, Änderungen gelten für neue Einträge.
           </Typography>
           <TextField size="small" label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Stack direction="row" spacing={1}>
+            <TextField select size="small" label="Art" value={kind} onChange={(e) => setKind(e.target.value as IngredientKind)} fullWidth>
+              {Object.entries(KIND_LABEL).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
+            </TextField>
+            <TextField select size="small" label="Genauigkeit" value={accuracy} onChange={(e) => setAccuracy(e.target.value as IngredientAccuracy)} fullWidth>
+              {Object.entries(ACCURACY_LABEL).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
+            </TextField>
+          </Stack>
           <Typography variant="body2" color="text.secondary">Werte je 100 g:</Typography>
           {FIELDS.map(([k, label]) => (
             <TextField
@@ -103,7 +127,7 @@ function EditDialog({ ingredient, onClose, onChanged }: {
         <Button
           variant="contained"
           disabled={busy || !valid}
-          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums }))}
+          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, kind, accuracy }))}
         >
           Speichern
         </Button>
@@ -189,6 +213,8 @@ function RecaptureFlow({ ingredient, onDone, onClose }: {
 // Lists the stored ingredients (searchable) so wrong values can be corrected.
 export default function IngredientsPage() {
   const [query, setQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState<'' | IngredientKind>('');
+  const [accuracyFilter, setAccuracyFilter] = useState<'' | IngredientAccuracy>('');
   const [items, setItems] = useState<Ingredient[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Ingredient | null>(null);
@@ -196,12 +222,12 @@ export default function IngredientsPage() {
 
   const load = useCallback(async () => {
     try {
-      setItems(await ingredientsApi.list(query));
+      setItems(await ingredientsApi.list(query, kindFilter || undefined, accuracyFilter || undefined));
       setError(null);
     } catch (err) {
       setError(errorMessage(err, 'Zutaten konnten nicht geladen werden.'));
     }
-  }, [query]);
+  }, [query, kindFilter, accuracyFilter]);
 
   useEffect(() => {
     load();
@@ -212,13 +238,23 @@ export default function IngredientsPage() {
       <Stack spacing={1.5}>
         {error && <Alert severity="error">{error}</Alert>}
         <TextField size="small" label="Zutat suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Stack direction="row" spacing={1}>
+          <TextField select size="small" label="Art" value={kindFilter} onChange={(e) => setKindFilter(e.target.value as '' | IngredientKind)} fullWidth>
+            <MenuItem value="">Alle</MenuItem>
+            {Object.entries(KIND_LABEL).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
+          </TextField>
+          <TextField select size="small" label="Genauigkeit" value={accuracyFilter} onChange={(e) => setAccuracyFilter(e.target.value as '' | IngredientAccuracy)} fullWidth>
+            <MenuItem value="">Alle</MenuItem>
+            {Object.entries(ACCURACY_LABEL).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
+          </TextField>
+        </Stack>
         {items.length === 0 && <Typography color="text.secondary">Keine Zutaten gefunden.</Typography>}
         <List dense disablePadding>
           {items.map((i) => (
             <Box key={i.id} sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>
               <ListItemButton onClick={() => setEditing(i)}>
                 <ListItemText
-                  primary={i.kind === 'dish' ? `${i.name} (Gericht)` : i.name}
+                  primary={<><Tags i={i} />{i.name}</>}
                   secondary={`${i.caloriesPer100g} kcal · ${i.proteinPer100g} g Eiweiß · ${i.fatPer100g} g Fett · ${i.carbsPer100g} g KH · ${i.saltPer100g} g Salz je 100 g · ${SOURCE_LABEL[i.source]}`}
                 />
               </ListItemButton>

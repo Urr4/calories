@@ -19,6 +19,10 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Schreibweise wiedererkannt werden.
 - **Zubereitete Speisen**: Das LLM zerlegt z. B. „Spiegelei“ in Ei (60 g) und
   Butter (5 g). Wer „1 Ei und 5g Butter“ schreibt, bekommt genau das.
+- **Tags in der Zutaten-Ansicht**: Jeder Eintrag ist „Zutat“ oder „Gericht“ und „Präzise“
+  (gescannt, manuell, Datenbank) oder „Geschätzt“ (online geschätzt). Bestehende Einträge
+  gelten als Zutat und präzise. Neu erfassen (Scan/manuell/Schätzung) setzt die Genauigkeit
+  neu; im Bearbeiten-Dialog lassen sich beide Tags ändern; die Liste ist nach beiden filterbar.
 - **Tagesansicht**: Mahlzeiten des Tages, Summe der Nährwerte und ein
   Soll/Ist-Graph für Kalorien, Salz, Fett und Eiweiß.
 - **Nährstoffe-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen

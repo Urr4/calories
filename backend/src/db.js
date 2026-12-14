@@ -31,7 +31,8 @@ function createIngredientsTable(table = 'ingredients') {
       created_at        TEXT NOT NULL DEFAULT (datetime('now')),
       source            TEXT NOT NULL DEFAULT 'openfoodfacts',
       source_id         TEXT,
-      kind              TEXT NOT NULL DEFAULT 'ingredient'
+      kind              TEXT NOT NULL DEFAULT 'ingredient',
+      accuracy          TEXT NOT NULL DEFAULT 'precise'
     );
   `);
 }
@@ -82,6 +83,10 @@ function migrate() {
   // "Schnitzel mit Pommes"), as opposed to a plain ingredient.
   if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'kind')) {
     _db.exec(`ALTER TABLE ingredients ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredient'`);
+  }
+  // 'precise' = scanned or entered by hand, 'estimated' = estimated online. Existing rows count as precise.
+  if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'accuracy')) {
+    _db.exec(`ALTER TABLE ingredients ADD COLUMN accuracy TEXT NOT NULL DEFAULT 'precise'`);
   }
   if (mealCols.length && !mealCols.includes('kind')) {
     _db.exec(`ALTER TABLE meals ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredients'`);

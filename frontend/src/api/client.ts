@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type {
   BarcodeProduct,
-  DayStats, DietAdvice, MealSuggestion, Ingredient, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, PlateEstimate, PlateFeedbackRow, Profile, Targets,
+  DayStats, DietAdvice, MealSuggestion, Ingredient, IngredientAccuracy, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, PlateEstimate, PlateFeedbackRow, Profile, Targets,
   UsdaCandidate, WebCandidate, WeightEntry,
 } from '../types';
 
@@ -36,9 +36,9 @@ export const mealsApi = {
 };
 
 export const ingredientsApi = {
-  list: (q = '', kind?: IngredientKind) =>
-    api.get<Ingredient[]>('/ingredients', { params: { q, kind } }).then((r) => r.data),
-  update: (id: string, data: NutrientsPer100g & { name: string }) =>
+  list: (q = '', kind?: IngredientKind, accuracy?: IngredientAccuracy) =>
+    api.get<Ingredient[]>('/ingredients', { params: { q, kind, accuracy } }).then((r) => r.data),
+  update: (id: string, data: NutrientsPer100g & { name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy }) =>
     api.put<Ingredient>(`/ingredients/${id}`, data).then((r) => r.data),
   remove: (id: string) => api.delete(`/ingredients/${id}`),
   // Stores the decision that `name` is the product with this barcode.

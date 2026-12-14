@@ -186,3 +186,20 @@ test('"Was war los?": needs two weights, only when not lost; analyses meals sinc
   assert.match(data, /Ich war immer unter den Kalorien/);
   assert.ok(/Ursachen/.test(chatCalls[0].messages[0].content));
 });
+
+test('ingredient tags: accuracy follows the source, re-capture updates it, kind/accuracy editable and filterable', async () => {
+  const n = { caloriesPer100g: 100, proteinPer100g: 1, carbsPer100g: 1, fatPer100g: 1, saltPer100g: 1 };
+  const web = await (await post('/api/ingredients', { name: 'Tagtest', source: 'web', ...n })).json();
+  assert.deepStrictEqual([web.kind, web.accuracy], ['ingredient', 'estimated']);
+  const manual = await (await post('/api/ingredients', { name: 'Tagtest', source: 'manual', ...n })).json();
+  assert.strictEqual(manual.id, web.id);
+  assert.strictEqual(manual.accuracy, 'precise');
+  const put = await fetch(`${base}/api/ingredients/${web.id}`, {
+    method: 'PUT', headers: json, body: JSON.stringify({ name: 'Tagtest', ...n, kind: 'dish', accuracy: 'estimated' }) });
+  const edited = await put.json();
+  assert.deepStrictEqual([edited.kind, edited.accuracy], ['dish', 'estimated']);
+  const list = await (await fetch(`${base}/api/ingredients?kind=dish&accuracy=estimated`)).json();
+  assert.ok(list.some((i) => i.id === web.id));
+  const none = await (await fetch(`${base}/api/ingredients?kind=ingredient&accuracy=estimated&q=Tagtest`)).json();
+  assert.strictEqual(none.length, 0);
+});

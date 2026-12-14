@@ -15,6 +15,7 @@ function toApi(row) {
     barcode: row.barcode,
     source: row.source,
     kind: row.kind ?? 'ingredient',
+    accuracy: row.accuracy ?? 'precise',
     productName: row.product_name,
     caloriesPer100g: row.calories_per_100g,
     saltPer100g: row.salt_per_100g,
@@ -27,16 +28,21 @@ function toApi(row) {
 const NUTRIENT_FIELDS = ['caloriesPer100g', 'saltPer100g', 'proteinPer100g', 'carbsPer100g', 'fatPer100g'];
 
 const kindOf = (v) => (v === 'dish' ? 'dish' : 'ingredient');
+const accuracyOf = (v) => (v === 'estimated' ? 'estimated' : 'precise');
+// Values estimated online are 'estimated'; scanned, database or manual values are 'precise'.
+const accuracyForSource = (source) => (source === 'web' ? 'estimated' : 'precise');
 
 // All stored ingredients and dishes, optionally filtered by name (?q=) and
-// kind (?kind=ingredient|dish).
-
+// kind (?kind=ingredient|dish) and accuracy (?accuracy=precise|estimated).
 router.get('/', (req, res) => {
   const q = nameKey(String(req.query.q ?? ''));
   const rows = db.all('SELECT * FROM ingredients ORDER BY name COLLATE NOCASE');
   const kind = req.query.kind ? kindOf(req.query.kind) : null;
+  const accuracy = req.query.accuracy ? accuracyOf(req.query.accuracy) : null;
   res.json(
-    rows.filter((r) => nameKey(r.name).includes(q) && (!kind || r.kind === kind)).map(toApi)
+    rows
+      .filter((r) => nameKey(r.name).includes(q) && (!kind || r.kind === kind) && (!accuracy || r.accuracy === accuracy))
+      .map(toApi)
   );
 });
 
@@ -61,14 +67,16 @@ router.put('/:id', (req, res) => {
   if (!name) return res.status(400).json({ error: 'name erforderlich' });
   const { values, error } = readNutrients(req.body);
   if (error) return res.status(400).json({ error });
-  const key = keyFor(name, existing.kind);
+  const kind = req.body.kind ? kindOf(req.body.kind) : existing.kind;
+  const accuracy = req.body.accuracy ? accuracyOf(req.body.accuracy) : existing.accuracy;
+  const key = keyFor(name, kind);
   const clash = db.get('SELECT id FROM ingredients WHERE name_key = ? AND id <> ?', [key, existing.id]);
   if (clash) return res.status(409).json({ error: `Es gibt bereits eine Zutat „${name}“.` });
   db.run(
     `UPDATE ingredients SET name = ?, name_key = ?, calories_per_100g = ?, salt_per_100g = ?,
-       protein_per_100g = ?, carbs_per_100g = ?, fat_per_100g = ? WHERE id = ?`,
+       protein_per_100g = ?, carbs_per_100g = ?, fat_per_100g = ?, kind = ?, accuracy = ? WHERE id = ?`,
     [name, key, values.caloriesPer100g, values.saltPer100g, values.proteinPer100g,
-      values.carbsPer100g, values.fatPer100g, existing.id]
+      values.carbsPer100g, values.fatPer100g, kind, accuracy, existing.id]
   );
   res.json(toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [existing.id])));
 });
@@ -138,16 +146,16 @@ function upsert(name, v, kind = 'ingredient') {
   const id = existing ? existing.id : db.newId();
   db.run(
     `INSERT INTO ingredients (id, name_key, name, barcode, product_name, calories_per_100g,
-       salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, source, source_id, kind)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, source, source_id, kind, accuracy)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(name_key) DO UPDATE SET
        barcode = excluded.barcode, product_name = excluded.product_name,
        calories_per_100g = excluded.calories_per_100g, salt_per_100g = excluded.salt_per_100g,
        protein_per_100g = excluded.protein_per_100g, carbs_per_100g = excluded.carbs_per_100g,
        fat_per_100g = excluded.fat_per_100g, source = excluded.source,
-       source_id = excluded.source_id`,
+       source_id = excluded.source_id, accuracy = excluded.accuracy`,
     [id, key, name, v.barcode ?? null, v.productName ?? null, v.caloriesPer100g, v.saltPer100g,
-      v.proteinPer100g, v.carbsPer100g, v.fatPer100g, v.source, v.sourceId ?? null, kind]
+      v.proteinPer100g, v.carbsPer100g, v.fatPer100g, v.source, v.sourceId ?? null, kind, accuracyForSource(v.source)]
   );
   return toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [id]));
 }

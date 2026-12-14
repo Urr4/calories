@@ -1,11 +1,14 @@
 export type IngredientKind = 'ingredient' | 'dish';
 
+export type IngredientAccuracy = 'precise' | 'estimated';
+
 export interface Ingredient {
   id: string;
   name: string;
   barcode: string | null;
   source: 'openfoodfacts' | 'usda' | 'web' | 'manual';
   kind: IngredientKind;
+  accuracy: IngredientAccuracy;
   productName: string | null;
   caloriesPer100g: number;
   saltPer100g: number;
