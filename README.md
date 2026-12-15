@@ -19,6 +19,12 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Schreibweise wiedererkannt werden.
 - **Zubereitete Speisen**: Das LLM zerlegt z. B. „Spiegelei“ in Ei (60 g) und
   Butter (5 g). Wer „1 Ei und 5g Butter“ schreibt, bekommt genau das.
+- **Gekocht/ungekocht**: Das LLM erkennt „200 g gekochte Nudeln“ bzw. „80 g Nudeln trocken“.
+  Beziehen sich die gespeicherten Werte je 100 g auf den anderen Zustand (pro Zutat
+  einstellbar, Standard „ungekocht“), wird die Menge umgerechnet. Der Umrechnungsfaktor
+  wird einmalig online gesucht (Websuche + LLM) und gespeichert (`cooking_factors`);
+  die Umrechnung wird beim Speichern angezeigt. Ohne Faktor wird nicht umgerechnet.
+  Nährwerte werden überall in der Reihenfolge Kalorien, Fett, Kohlenhydrate, Eiweiß, Salz angezeigt.
 - **Tags in der Zutaten-Ansicht**: Jeder Eintrag ist „Zutat“ oder „Gericht“ und „Präzise“
   (gescannt, manuell, Datenbank) oder „Geschätzt“ (online geschätzt). Bestehende Einträge
   gelten als Zutat und präzise. Neu erfassen (Scan/manuell/Schätzung) setzt die Genauigkeit

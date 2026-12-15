@@ -23,7 +23,7 @@ export const mealsApi = {
     date: string;
     text: string;
     kind?: 'ingredients' | 'dish';
-    items: { ingredientId: string; quantityG: number; estimated?: boolean }[];
+    items: { ingredientId: string; quantityG: number; estimated?: boolean; state?: 'cooked' | 'raw' | null }[];
   }) => api.post<Meal>('/meals', meal).then((r) => r.data),
   list: (date: string) => api.get<Meal[]>('/meals', { params: { date } }).then((r) => r.data),
   remove: (id: string) => api.delete(`/meals/${id}`),
@@ -38,7 +38,7 @@ export const mealsApi = {
 export const ingredientsApi = {
   list: (q = '', kind?: IngredientKind, accuracy?: IngredientAccuracy) =>
     api.get<Ingredient[]>('/ingredients', { params: { q, kind, accuracy } }).then((r) => r.data),
-  update: (id: string, data: NutrientsPer100g & { name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy }) =>
+  update: (id: string, data: NutrientsPer100g & { name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy; nutritionState?: 'raw' | 'cooked' }) =>
     api.put<Ingredient>(`/ingredients/${id}`, data).then((r) => r.data),
   remove: (id: string) => api.delete(`/ingredients/${id}`),
   // Stores the decision that `name` is the product with this barcode.

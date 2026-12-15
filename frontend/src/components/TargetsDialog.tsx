@@ -22,8 +22,8 @@ interface Props {
 
 const FIELDS: { key: keyof TargetAmounts; label: string }[] = [
   { key: 'calories', label: 'Kalorien (kcal)' },
-  { key: 'carbsG', label: 'Kohlenhydrate (g)' },
   { key: 'fatG', label: 'Fett (g)' },
+  { key: 'carbsG', label: 'Kohlenhydrate (g)' },
   { key: 'proteinG', label: 'Eiweiß (g)' },
   { key: 'saltG', label: 'Salz (g)' },
 ];

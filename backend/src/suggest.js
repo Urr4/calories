@@ -3,7 +3,7 @@
 // arithmetic) so the dish roughly hits what is still missing today.
 const { nameKey } = require('./util');
 
-const FIELDS = ['calories', 'proteinG', 'carbsG', 'fatG', 'saltG'];
+const FIELDS = ['calories', 'fatG', 'carbsG', 'proteinG', 'saltG'];
 const MEAL_SHARE = 0.4; // one meal covers at most this share of a day's ideal
 const LIMIT_SHARE = 0.8;
 const BOOST_SHARE = 0.6;
@@ -48,7 +48,7 @@ function usableIngredients(all) {
 // Compact ingredient list for the prompt (names must be reused exactly).
 function ingredientList(ingredients) {
   return ingredients.slice(0, MAX_LIST).map((i) =>
-    `- ${i.name}${i.accuracy === 'estimated' ? ' [geschätzt]' : ''}: ${Math.round(i.calories_per_100g)} kcal, Eiweiß ${round1(i.protein_per_100g)}, KH ${round1(i.carbs_per_100g)}, Fett ${round1(i.fat_per_100g)}, Salz ${round1(i.salt_per_100g)} (je 100 g)`
+    `- ${i.name}${i.accuracy === 'estimated' ? ' [geschätzt]' : ''}: ${Math.round(i.calories_per_100g)} kcal, Fett ${round1(i.fat_per_100g)}, KH ${round1(i.carbs_per_100g)}, Eiweiß ${round1(i.protein_per_100g)}, Salz ${round1(i.salt_per_100g)} (je 100 g)`
   ).join('\n');
 }
 

@@ -32,7 +32,8 @@ function createIngredientsTable(table = 'ingredients') {
       source            TEXT NOT NULL DEFAULT 'openfoodfacts',
       source_id         TEXT,
       kind              TEXT NOT NULL DEFAULT 'ingredient',
-      accuracy          TEXT NOT NULL DEFAULT 'precise'
+      accuracy          TEXT NOT NULL DEFAULT 'precise',
+      nutrition_state   TEXT NOT NULL DEFAULT 'raw'
     );
   `);
 }
@@ -73,6 +74,9 @@ function migrate() {
   }
 
   const itemCols = all('PRAGMA table_info(meal_items)').map((c) => c.name);
+  if (itemCols.length && !itemCols.includes('note')) {
+    _db.exec('ALTER TABLE meal_items ADD COLUMN note TEXT');
+  }
   if (itemCols.length && !itemCols.includes('estimated')) {
     _db.exec('ALTER TABLE meal_items ADD COLUMN estimated INTEGER NOT NULL DEFAULT 0');
   }
@@ -88,11 +92,24 @@ function migrate() {
   if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'accuracy')) {
     _db.exec(`ALTER TABLE ingredients ADD COLUMN accuracy TEXT NOT NULL DEFAULT 'precise'`);
   }
+  // Which state the per-100g values describe: 'raw' (uncooked/dry, as on the package) or 'cooked'.
+  if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'nutrition_state')) {
+    _db.exec(`ALTER TABLE ingredients ADD COLUMN nutrition_state TEXT NOT NULL DEFAULT 'raw'`);
+  }
   if (mealCols.length && !mealCols.includes('kind')) {
     _db.exec(`ALTER TABLE meals ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredients'`);
   }
 
   _db.exec(`
+    -- Weight of 100 g uncooked food after cooking (e.g. pasta 220), searched online once and reused.
+    CREATE TABLE IF NOT EXISTS cooking_factors (
+      key        TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      factor     REAL NOT NULL,
+      source_url TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
       value REAL NOT NULL
@@ -155,7 +172,8 @@ function migrate() {
       protein_g     REAL NOT NULL DEFAULT 0,
       carbs_g       REAL NOT NULL DEFAULT 0,
       fat_g         REAL NOT NULL DEFAULT 0,
-      estimated     INTEGER NOT NULL DEFAULT 0
+      estimated     INTEGER NOT NULL DEFAULT 0,
+      note          TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_meals_date ON meals(entry_date);

@@ -24,9 +24,9 @@ import IngredientPickerDialog from '../components/IngredientPickerDialog';
 
 const FIELDS = [
   ['caloriesPer100g', 'kcal'],
-  ['proteinPer100g', 'Eiweiß (g)'],
   ['fatPer100g', 'Fett (g)'],
   ['carbsPer100g', 'Kohlenhydrate (g)'],
+  ['proteinPer100g', 'Eiweiß (g)'],
   ['saltPer100g', 'Salz (g)'],
 ] as const;
 
@@ -59,6 +59,7 @@ function EditDialog({ ingredient, onClose, onChanged }: {
   const [name, setName] = useState(ingredient.name);
   const [kind, setKind] = useState<IngredientKind>(ingredient.kind);
   const [accuracy, setAccuracy] = useState<IngredientAccuracy>(ingredient.accuracy);
+  const [nutritionState, setNutritionState] = useState<'raw' | 'cooked'>(ingredient.nutritionState);
   const [values, setValues] = useState<Record<Field, string>>(
     Object.fromEntries(FIELDS.map(([k]) => [k, String(ingredient[k])])) as Record<Field, string>
   );
@@ -101,6 +102,10 @@ function EditDialog({ ingredient, onClose, onChanged }: {
               {Object.entries(ACCURACY_LABEL).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
             </TextField>
           </Stack>
+          <TextField select size="small" label="Werte beziehen sich auf" value={nutritionState} onChange={(e) => setNutritionState(e.target.value as 'raw' | 'cooked')} helperText="Für Umrechnung gekocht/ungekocht (z. B. Nudeln)" fullWidth>
+            <MenuItem value="raw">ungekocht / roh (wie auf der Packung)</MenuItem>
+            <MenuItem value="cooked">gekocht / zubereitet</MenuItem>
+          </TextField>
           <Typography variant="body2" color="text.secondary">Werte je 100 g:</Typography>
           {FIELDS.map(([k, label]) => (
             <TextField
@@ -127,7 +132,7 @@ function EditDialog({ ingredient, onClose, onChanged }: {
         <Button
           variant="contained"
           disabled={busy || !valid}
-          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, kind, accuracy }))}
+          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, kind, accuracy, nutritionState }))}
         >
           Speichern
         </Button>
@@ -255,7 +260,7 @@ export default function IngredientsPage() {
               <ListItemButton onClick={() => setEditing(i)}>
                 <ListItemText
                   primary={<><Tags i={i} />{i.name}</>}
-                  secondary={`${i.caloriesPer100g} kcal · ${i.proteinPer100g} g Eiweiß · ${i.fatPer100g} g Fett · ${i.carbsPer100g} g KH · ${i.saltPer100g} g Salz je 100 g · ${SOURCE_LABEL[i.source]}`}
+                  secondary={`${i.caloriesPer100g} kcal · ${i.fatPer100g} g Fett · ${i.carbsPer100g} g KH · ${i.proteinPer100g} g Eiweiß · ${i.saltPer100g} g Salz je 100 g · ${SOURCE_LABEL[i.source]}`}
                 />
               </ListItemButton>
               <Button size="small" onClick={() => setRecapturing(i)} sx={{ ml: 1 }}>

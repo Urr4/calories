@@ -8,7 +8,7 @@ import type { Meal, MealSuggestion, Nutrients } from '../types';
 import { nutrientLine } from '../nutrients';
 
 const LABEL: Record<keyof Nutrients, string> = {
-  calories: 'Kalorien', proteinG: 'Eiweiß', carbsG: 'Kohlenhydrate', fatG: 'Fett', saltG: 'Salz',
+  calories: 'Kalorien', fatG: 'Fett', carbsG: 'Kohlenhydrate', proteinG: 'Eiweiß', saltG: 'Salz',
 };
 
 interface Props {

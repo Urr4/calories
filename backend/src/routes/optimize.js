@@ -33,7 +33,7 @@ function personText(needs) {
   const lines = [
     `Person: ${needs.ageYears} Jahre, ${needs.heightCm} cm, ${needs.weightKg} kg, Aktivität: ${needs.activityLabel}.`,
     `Ziel: ${needs.weeklyLossKg > 0 ? `${String(needs.weeklyLossKg).replace('.', ',')} kg pro Woche abnehmen` : 'Gewicht halten'}.`,
-    `Berechneter Bedarf pro Tag: ${needs.calories} kcal (Erhaltungsbedarf ${needs.maintenanceCalories} kcal, Defizit ${needs.dailyDeficit} kcal), Eiweiß ${needs.proteinG} g, Kohlenhydrate ${needs.carbsG} g, Fett ${needs.fatG} g, Salz höchstens ${needs.saltG} g.`,
+    `Berechneter Bedarf pro Tag: ${needs.calories} kcal (Erhaltungsbedarf ${needs.maintenanceCalories} kcal, Defizit ${needs.dailyDeficit} kcal), Fett ${needs.fatG} g, Kohlenhydrate ${needs.carbsG} g, Eiweiß ${needs.proteinG} g, Salz höchstens ${needs.saltG} g.`,
   ];
   return lines.join('\n');
 }
@@ -80,9 +80,9 @@ function collect(from, to, header = '') {
     `Zeitraum ${from} bis ${to}: Einträge an ${logged.n} von ${total} Tagen${logged.n < total ? ' (an den übrigen Tagen wurde nichts eingetragen, die Daten sind dort unvollständig)' : ''}.`,
     'Durchschnitt pro Tag (über die Tage mit Einträgen):',
     `- Kalorien: ${a.calories} kcal = ${pct(a.calories, needs.calories)} % des Bedarfs (${needs.calories}) -> ${status(a.calories, needs.calories)}; Bilanz gegenüber Erhaltungsbedarf ${Math.round(a.calories - needs.maintenanceCalories)} kcal pro Tag`,
-    `- Eiweiß: ${a.proteinG} g (Bedarf ${needs.proteinG}) -> ${a.proteinG < proteinRange.min.proteinG ? 'ZU NIEDRIG' : a.proteinG > proteinRange.max.proteinG ? 'ZU HOCH' : 'im Zielbereich'} (eigenes Eiweißziel ${needs.proteinG} g, Spanne ${proteinRange.min.proteinG}-${proteinRange.max.proteinG} g)`,
-    `- Kohlenhydrate: ${a.carbsG} g (Bedarf ${needs.carbsG}) -> ${status(a.carbsG, needs.carbsG)}`,
     `- Fett: ${a.fatG} g (Bedarf ${needs.fatG}) -> ${status(a.fatG, needs.fatG)}`,
+    `- Kohlenhydrate: ${a.carbsG} g (Bedarf ${needs.carbsG}) -> ${status(a.carbsG, needs.carbsG)}`,
+    `- Eiweiß: ${a.proteinG} g (Bedarf ${needs.proteinG}) -> ${a.proteinG < proteinRange.min.proteinG ? 'ZU NIEDRIG' : a.proteinG > proteinRange.max.proteinG ? 'ZU HOCH' : 'im Zielbereich'} (eigenes Eiweißziel ${needs.proteinG} g, Spanne ${proteinRange.min.proteinG}-${proteinRange.max.proteinG} g)`,
     `- Salz: ${a.saltG} g (höchstens ${needs.saltG}) -> ${status(a.saltG, needs.saltG, { limit: true })}`,
     '',
     'Häufigste/auffälligste Lebensmittel (Anteil an den Kalorien / dem Salz / dem Fett des Zeitraums):',

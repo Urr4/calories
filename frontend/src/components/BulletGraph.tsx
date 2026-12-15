@@ -39,8 +39,8 @@ const fmt = (v: number, decimals: number) => v.toFixed(decimals).replace('.', ',
 export default function BulletGraph({ values, targets }: { values: Nutrients; targets: Targets }) {
   const rows: Row[] = [
     buildRow('Kalorien', 'kcal', 0, values.calories, 'calories', targets, '#2e7d32', true),
-    buildRow('Kohlenhydrate', 'g', 0, values.carbsG, 'carbsG', targets, '#0277bd'),
     buildRow('Fett', 'g', 0, values.fatG, 'fatG', targets, '#f9a825'),
+    buildRow('Kohlenhydrate', 'g', 0, values.carbsG, 'carbsG', targets, '#0277bd'),
     buildRow('Eiweiß', 'g', 0, values.proteinG, 'proteinG', targets, '#6a1b9a'),
     buildRow('Salz', 'g', 1, values.saltG, 'saltG', targets, '#455a64'),
   ];

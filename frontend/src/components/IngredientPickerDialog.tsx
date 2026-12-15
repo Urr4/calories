@@ -35,9 +35,9 @@ type Hit = { kind: 'off'; c: OffCandidate } | { kind: 'usda'; c: UsdaCandidate }
 
 const FIELDS: [keyof typeof EMPTY, string][] = [
   ['caloriesPer100g', 'kcal'],
-  ['proteinPer100g', 'Eiweiß (g)'],
   ['fatPer100g', 'Fett (g)'],
   ['carbsPer100g', 'Kohlenhydrate (g)'],
+  ['proteinPer100g', 'Eiweiß (g)'],
   ['saltPer100g', 'Salz (g)'],
 ];
 
@@ -49,9 +49,9 @@ const fmt = (v: number | null, unit: string) => (v == null ? null : `${Math.roun
 function offNutrition(c: OffCandidate): string {
   const parts = [
     fmt(c.caloriesPer100g, 'kcal'),
-    fmt(c.proteinPer100g, 'g Eiweiß'),
     fmt(c.fatPer100g, 'g Fett'),
     fmt(c.carbsPer100g, 'g KH'),
+    fmt(c.proteinPer100g, 'g Eiweiß'),
   ].filter(Boolean);
   return parts.length ? `${parts.join(' · ')} je 100 g` : 'Keine Nährwerte hinterlegt';
 }
@@ -204,7 +204,7 @@ export default function IngredientPickerDialog({ ingredientName, kind = 'ingredi
                           <>
                             USDA
                             <br />
-                            {`${h.c.caloriesPer100g} kcal · ${h.c.proteinPer100g} g Eiweiß · ${h.c.fatPer100g} g Fett · ${h.c.carbsPer100g} g KH je 100 g`}
+                            {`${h.c.caloriesPer100g} kcal · ${h.c.fatPer100g} g Fett · ${h.c.carbsPer100g} g KH · ${h.c.proteinPer100g} g Eiweiß je 100 g`}
                           </>
                         }
                       />

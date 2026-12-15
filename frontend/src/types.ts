@@ -9,6 +9,7 @@ export interface Ingredient {
   source: 'openfoodfacts' | 'usda' | 'web' | 'manual';
   kind: IngredientKind;
   accuracy: IngredientAccuracy;
+  nutritionState: 'raw' | 'cooked';
   productName: string | null;
   caloriesPer100g: number;
   saltPer100g: number;
@@ -74,6 +75,7 @@ export interface ParsedItem {
   name: string;
   quantityG: number;
   estimated?: boolean;
+  state?: 'cooked' | 'raw' | null;
   ingredient: Ingredient | null;
 }
 
@@ -113,6 +115,7 @@ export interface MealItem extends Nutrients {
   name: string;
   quantityG: number;
   estimated: boolean;
+  note?: string | null;
 }
 
 export interface Meal extends Nutrients {

@@ -62,6 +62,7 @@ before(async () => {
       if (/EIN schnelles/.test(p.messages[0].content)) {
         return reply(res, { name: 'Salami-Reis', prep: 'Reis kochen, Salami dazu.', items: [{ name: 'Reis', quantity_g: 200 }, { name: 'Gyros', quantity_g: 50 }, { name: 'Salami', quantity_g: 30 }] });
       }
+      if (/Kochen\/Garen ändert/.test(p.messages[0].content)) return reply(res, { cooked_g_per_100g_raw: 250 });
       if (/Websuchen/.test(p.messages[0].content)) {
         return reply(res, { findings: [{ topic: 'Salz', issue: 'Salami täglich' }], queries: ['Salami Alternativen weniger Salz'] });
       }
@@ -214,4 +215,24 @@ test('ingredient tags: accuracy follows the source, re-capture updates it, kind/
   assert.ok(list.some((i) => i.id === web.id));
   const none = await (await fetch(`${base}/api/ingredients?kind=ingredient&accuracy=estimated&q=Tagtest`)).json();
   assert.strictEqual(none.length, 0);
+});
+
+test('cooked/raw: factor is searched online once, stored, and the quantity converted to the stored state', async () => {
+  const n = { caloriesPer100g: 350, proteinPer100g: 12, carbsPer100g: 70, fatPer100g: 1.5, saltPer100g: 0 };
+  const noodles = await (await post('/api/ingredients', { name: 'Nudeln', source: 'manual', ...n })).json();
+  assert.strictEqual(noodles.nutritionState, 'raw');
+  chatCalls = [];
+  const meal = async () => (await post('/api/meals', { date: '2026-02-01', text: '500 g gekochte Nudeln',
+    items: [{ ingredientId: noodles.id, quantityG: 500, state: 'cooked' }] })).json();
+  const m1 = await meal();
+  assert.strictEqual(m1.items[0].calories, 700); // 500 g cooked = 200 g raw
+  assert.match(m1.items[0].note, /500 g gekocht ≈ 200 g ungekocht/);
+  assert.strictEqual(chatCalls.length, 1);
+  await meal();
+  assert.strictEqual(chatCalls.length, 1);
+  const same = await (await post('/api/meals', { date: '2026-02-01', text: 'x', items: [{ ingredientId: noodles.id, quantityG: 100, state: 'raw' }] })).json();
+  assert.strictEqual(same.items[0].note, null);
+  const put = await fetch(`${base}/api/ingredients/${noodles.id}`, { method: 'PUT', headers: json,
+    body: JSON.stringify({ name: 'Nudeln', ...n, nutritionState: 'cooked' }) });
+  assert.strictEqual((await put.json()).nutritionState, 'cooked');
 });

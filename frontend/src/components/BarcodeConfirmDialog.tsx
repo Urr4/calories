@@ -4,9 +4,9 @@ import type { BarcodeProduct, NutrientsPer100g } from '../types';
 
 const FIELDS: [keyof NutrientsPer100g, string][] = [
   ['caloriesPer100g', 'kcal'],
-  ['proteinPer100g', 'Eiweiß (g)'],
   ['fatPer100g', 'Fett (g)'],
   ['carbsPer100g', 'Kohlenhydrate (g)'],
+  ['proteinPer100g', 'Eiweiß (g)'],
   ['saltPer100g', 'Salz (g)'],
 ];
 

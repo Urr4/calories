@@ -19,9 +19,9 @@ interface Props {
 function NeedsDialog({ needs, onClose }: { needs: NutrientNeeds; onClose: () => void }) {
   const rows: [string, string][] = [
     ['Kalorien', `${needs.calories} kcal`],
-    ['Eiweiß', `${needs.proteinG} g`],
-    ['Kohlenhydrate', `${needs.carbsG} g`],
     ['Fett', `${needs.fatG} g`],
+    ['Kohlenhydrate', `${needs.carbsG} g`],
+    ['Eiweiß', `${needs.proteinG} g`],
     ['Salz', `max. ${needs.saltG} g`],
   ];
   return (

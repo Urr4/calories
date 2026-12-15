@@ -82,9 +82,9 @@ export default function PeriodPage() {
             <TableRow>
               <TableCell>Tag</TableCell>
               <TableCell align="right">kcal</TableCell>
-              <TableCell align="right">Eiweiß</TableCell>
-              <TableCell align="right">KH</TableCell>
               <TableCell align="right">Fett</TableCell>
+              <TableCell align="right">KH</TableCell>
+              <TableCell align="right">Eiweiß</TableCell>
               <TableCell align="right">Salz</TableCell>
             </TableRow>
           </TableHead>
@@ -93,9 +93,9 @@ export default function PeriodPage() {
               <TableRow key={d.date}>
                 <TableCell>{d.date.slice(5).split('-').reverse().join('.')}</TableCell>
                 <TableCell align="right">{f(d.calories)}</TableCell>
-                <TableCell align="right">{f(d.proteinG, 1)}</TableCell>
-                <TableCell align="right">{f(d.carbsG, 1)}</TableCell>
                 <TableCell align="right">{f(d.fatG, 1)}</TableCell>
+                <TableCell align="right">{f(d.carbsG, 1)}</TableCell>
+                <TableCell align="right">{f(d.proteinG, 1)}</TableCell>
                 <TableCell align="right">{f(d.saltG, 2)}</TableCell>
               </TableRow>
             ))}

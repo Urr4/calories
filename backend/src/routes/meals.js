@@ -4,6 +4,7 @@ const ollama = require('../ollama');
 const websearch = require('../websearch');
 const { nameKey, keyFor } = require('../util');
 const { toApi: ingredientToApi } = require('./ingredients');
+const cooking = require('../cooking');
 
 const router = express.Router();
 
@@ -27,6 +28,7 @@ function mealToApi(meal, items) {
       name: i.name,
       quantityG: i.quantity_g,
       estimated: !!i.estimated,
+      note: i.note ?? null,
       calories: i.calories,
       saltG: i.salt_g,
       proteinG: i.protein_g,
@@ -78,6 +80,7 @@ router.post('/parse', async (req, res) => {
           quantityG: i.quantityG,
           // Without any number in the text every amount is a guess.
           estimated: i.estimated || !/\d/.test(text),
+          state: i.state,
           ingredient: ing ? ingredientToApi(ing) : null,
         };
       }),
@@ -110,7 +113,9 @@ router.post('/dish-lookup', async (req, res) => {
 });
 
 // Saves a meal; nutrition is computed from the stored per-100g values.
-router.post('/', (req, res) => {
+router.post('/', (req, res, next) => saveMeal(req, res).catch(next));
+
+async function saveMeal(req, res) {
   const { date, text, items } = req.body;
   const kind = req.body.kind === 'dish' ? 'dish' : 'ingredients';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || !text || !Array.isArray(items) || !items.length) {
@@ -124,8 +129,12 @@ router.post('/', (req, res) => {
     if (!ing || !(q > 0)) {
       return res.status(400).json({ error: 'ungültige Zutat oder Menge' });
     }
-    const f = q / 100;
+    // Entered cooked but stored raw (or vice versa): nutrition uses the converted amount.
+    const state = item.state === 'cooked' || item.state === 'raw' ? item.state : null;
+    const conv = await cooking.toBasis(ing.name, q, state, ing.nutrition_state ?? 'raw');
+    const f = conv.quantityG / 100;
     rows.push({
+      note: conv.note,
       id: db.newId(),
       ingredientId: ing.id,
       name: ing.name,
@@ -149,14 +158,14 @@ router.post('/', (req, res) => {
   for (const r of rows) {
     db.run(
       `INSERT INTO meal_items (id, meal_id, ingredient_id, name, quantity_g, calories, salt_g,
-         protein_g, carbs_g, fat_g, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         protein_g, carbs_g, fat_g, estimated, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [r.id, mealId, r.ingredientId, r.name, r.quantityG, r.calories, r.salt_g, r.protein_g,
-        r.carbs_g, r.fat_g, r.estimated ? 1 : 0]
+        r.carbs_g, r.fat_g, r.estimated ? 1 : 0, r.note]
     );
   }
   const meal = db.get('SELECT * FROM meals WHERE id = ?', [mealId]);
   res.status(201).json(mealToApi(meal, db.all('SELECT * FROM meal_items WHERE meal_id = ?', [mealId])));
-});
+}
 
 router.get('/', (req, res) => {
   const date = String(req.query.date ?? '');

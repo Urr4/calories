@@ -15,5 +15,5 @@ export function sumNutrients(list: Nutrients[]): Nutrients {
 
 export function nutrientLine(n: Nutrients): string {
   const f = (v: number, d = 0) => v.toFixed(d).replace('.', ',');
-  return `${f(n.calories)} kcal · Eiweiß ${f(n.proteinG, 1)} g · KH ${f(n.carbsG, 1)} g · Fett ${f(n.fatG, 1)} g · Salz ${f(n.saltG, 2)} g`;
+  return `${f(n.calories)} kcal · Fett ${f(n.fatG, 1)} g · KH ${f(n.carbsG, 1)} g · Eiweiß ${f(n.proteinG, 1)} g · Salz ${f(n.saltG, 2)} g`;
 }
