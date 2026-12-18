@@ -20,6 +20,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Write-Host 'remove-ollama-launcher v3'
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -59,22 +60,33 @@ if ($RemoveOllamaAccess) {
   Write-Host 'Benutzervariable OLLAMA_HOST entfernt (Ollama danach neu starten).'
 }
 
-# Das vom Helfer gestartete "ollama serve" hält die Log-Dateien im Ordner offen: Ollama kurz beenden.
-$ollama = Get-Process -Name 'ollama', 'ollama app', 'ollama_llama_server' -ErrorAction SilentlyContinue
-if ($ollama) {
-  $ollama | Stop-Process -Force
-  Write-Host 'Ollama beendet (wegen gesperrter Log-Dateien); danach normal neu starten (Startmenü/Tray).'
-  Start-Sleep -Seconds 2
-}
-
+# Das vom Helfer gestartete "ollama serve" (und dessen Eltern-Prozess) hält die Log-Dateien offen.
 $dir = Join-Path $env:USERPROFILE '.scripts\ollama'
+$holders = @(Get-CimInstance Win32_Process | Where-Object {
+  $_.ProcessId -ne $PID -and (
+    $_.Name -like 'ollama*' -or
+    $_.CommandLine -like '*.scripts\ollama*' -or
+    $_.ExecutablePath -like '*\Ollama\*')
+})
+foreach ($p in $holders) {
+  Write-Host "Beende Prozess $($p.ProcessId) ($($p.Name))"
+  Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+}
+if ($holders) { Start-Sleep -Seconds 3 }
+
 if (Test-Path $dir) {
-  try {
-    Remove-Item -Recurse -Force $dir
+  for ($i = 1; $i -le 5 -and (Test-Path $dir); $i++) {
+    Get-ChildItem -Path $dir -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path $dir -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path $dir) { Start-Sleep -Seconds 2 }
+  }
+  if (Test-Path $dir) {
+    Write-Warning "Ordner konnte nicht vollständig gelöscht werden. PC neu starten und dann von Hand löschen: $dir"
+    Get-ChildItem -Path $dir -Recurse -Force | ForEach-Object { Write-Host "  übrig: $($_.FullName)" }
+  } else {
     Write-Host "Ordner gelöscht: $dir"
-  } catch {
-    Write-Warning "Ordner konnte nicht vollständig gelöscht werden ($($_.Exception.Message)). Nach einem Neustart des PCs von Hand löschen: $dir"
   }
 }
+if ($holders) { Write-Host 'Ollama wurde beendet; bitte normal neu starten (Startmenü/Tray).' }
 
 Write-Host 'Fertig. Der Ollama-Start-Helfer ist entfernt.'
