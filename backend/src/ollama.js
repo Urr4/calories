@@ -49,39 +49,6 @@ function getOllamaUrl() {
   return (row ? row.value : DEFAULT_OLLAMA_URL).replace(/\/$/, '');
 }
 
-// Settings for starting the PC / Ollama remotely (config menu, env as default).
-const WAKE_KEYS = {
-  mac: ['wol_mac', process.env.WOL_MAC],
-  broadcast: ['wol_broadcast', process.env.WOL_BROADCAST || '255.255.255.255'],
-  launcherUrl: ['launcher_url', process.env.OLLAMA_LAUNCHER_URL],
-  launcherToken: ['launcher_token', process.env.OLLAMA_LAUNCHER_TOKEN],
-};
-
-function getWakeSettings() {
-  const out = {};
-  for (const [field, [key, fallback]] of Object.entries(WAKE_KEYS)) {
-    const row = db.get('SELECT value FROM text_settings WHERE key = ?', [key]);
-    out[field] = (row ? row.value : fallback) ?? '';
-  }
-  // Without an explicit URL the helper runs on the Ollama host, port 11435.
-  if (!out.launcherUrl) {
-    const u = new URL(getOllamaUrl());
-    out.launcherUrl = `http://${u.hostname}:11435`;
-  }
-  return out;
-}
-
-function setWakeSettings(values) {
-  for (const [field, [key]] of Object.entries(WAKE_KEYS)) {
-    if (values[field] === undefined) continue;
-    db.run(
-      `INSERT INTO text_settings (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      [key, String(values[field])]
-    );
-  }
-}
-
 function setOllamaUrl(url) {
   db.run(
     `INSERT INTO text_settings (key, value) VALUES ('ollama_url', ?)
@@ -531,4 +498,4 @@ async function adviseDiet(dataText, findings, hits, userPrompt = '', mode = 'die
   return { summary, recommendations };
 }
 
-module.exports = { warmUp, extractIngredients, estimatePlate, matchDish, estimateNutrition, estimateFiber, estimateCookingFactor, planDietAnalysis, adviseDiet, suggestDish, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, getWakeSettings, setWakeSettings, DEFAULT_OLLAMA_URL };
+module.exports = { warmUp, extractIngredients, estimatePlate, matchDish, estimateNutrition, estimateFiber, estimateCookingFactor, planDietAnalysis, adviseDiet, suggestDish, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

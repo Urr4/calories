@@ -31,7 +31,6 @@ async function main() {
   app.use('/api/meals', require('./routes/meals'));
   app.use('/api/stats', require('./routes/stats'));
   app.use('/api/ollama-config', require('./routes/ollama-config'));
-  app.use('/api/ollama-status', require('./routes/ollama-status'));
   app.use('/api/targets', require('./routes/targets'));
   app.use('/api/plate', require('./routes/plate'));
   app.use('/api/suggest', require('./routes/suggest'));

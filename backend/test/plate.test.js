@@ -124,14 +124,3 @@ test('missing image and unknown job', async () => {
   assert.strictEqual((await post('/api/plate/estimate', { image: '' })).status, 400);
   assert.strictEqual((await fetch(`${base}/api/plate/estimate/nope`)).status, 404);
 });
-
-test('status: a refused connection means the PC is up but the helper is missing', async () => {
-  const cfg = await fetch(`${base}/api/ollama-config`, {
-    method: 'PUT', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ url: 'http://127.0.0.1:1', launcherUrl: 'http://127.0.0.1:2' }),
-  });
-  assert.strictEqual(cfg.status, 200);
-  const st = await (await fetch(`${base}/api/ollama-status`)).json();
-  assert.strictEqual(st.state, 'helper_missing');
-  assert.match(st.details.join(' '), /ECONNREFUSED/);
-});

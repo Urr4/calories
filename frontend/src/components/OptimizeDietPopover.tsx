@@ -1,14 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Link, Popover, Stack, TextField, Typography } from '@mui/material';
-import { errorMessage, ollamaStatusApi, optimizeApi } from '../api/client';
-import type { OllamaState } from '../api/client';
+import { errorMessage, optimizeApi } from '../api/client';
 import type { DietAdvice } from '../types';
-
-const STATE_TEXT: Record<Exclude<OllamaState, 'online'>, string> = {
-  pc_off: 'Der PC ist ausgeschaltet oder nicht erreichbar.',
-  ollama_stopped: 'Der PC läuft, aber Ollama ist nicht gestartet.',
-  helper_missing: 'Der PC läuft, aber Ollama ist nicht erreichbar.',
-};
 
 interface Props {
   anchorEl: HTMLElement | null;
@@ -22,27 +15,10 @@ interface Props {
 // lists recommendations. The optional prompt says why the user wants to optimize.
 export default function OptimizeDietPopover({ anchorEl, kind, from = '', to = '', onClose }: Props) {
   const weight = kind === 'weight';
-  const [state, setState] = useState<OllamaState | 'checking'>('checking');
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [advice, setAdvice] = useState<DietAdvice | null>(null);
-
-  const check = useCallback(async () => {
-    setState('checking');
-    try {
-      setState((await ollamaStatusApi.get()).state);
-    } catch {
-      setState('pc_off');
-    }
-  }, []);
-
-  useEffect(() => {
-    if (anchorEl) {
-      setError(null);
-      void check();
-    }
-  }, [anchorEl, check]);
 
   const run = async () => {
     setBusy(true);
@@ -68,15 +44,6 @@ export default function OptimizeDietPopover({ anchorEl, kind, from = '', to = ''
     >
       <Stack spacing={1.5}>
         <Typography variant="subtitle1">{weight ? 'Was war los?' : `Ernährung optimieren (${from} bis ${to})`}</Typography>
-        {state === 'checking' ? (
-          <Alert severity="info" icon={<CircularProgress size={18} />}>Prüfe, ob Ollama erreichbar ist …</Alert>
-        ) : state === 'online' ? (
-          <Alert severity="success">Ollama ist erreichbar.</Alert>
-        ) : (
-          <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void check()}>Erneut prüfen</Button>}>
-            {STATE_TEXT[state]} Starte Ollama über den Hinweis oben in der App.
-          </Alert>
-        )}
         <TextField
           size="small"
           multiline
@@ -91,7 +58,7 @@ export default function OptimizeDietPopover({ anchorEl, kind, from = '', to = ''
         <Button
           variant="contained"
           onClick={run}
-          disabled={busy || state !== 'online'}
+          disabled={busy}
           startIcon={busy ? <CircularProgress size={18} color="inherit" /> : undefined}
         >
           {busy ? 'Analysiere (Daten, Websuche, Auswertung) …' : 'Analysieren'}

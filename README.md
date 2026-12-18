@@ -37,7 +37,7 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
 - **Tagesansicht**: Mahlzeiten des Tages, Summe der Nährwerte und ein
   Soll/Ist-Graph für Kalorien, Salz, Fett und Eiweiß.
 - **Nährstoffe-Ansicht**: Nährwerte pro Tag, Summe und Tagesdurchschnitt für einen
-  wählbaren Zeitraum. „Ernährung optimieren“ (Popover, prüft Ollama, optionaler Anlass
+  wählbaren Zeitraum. „Ernährung optimieren“ (Popover, optionaler Anlass
   wie „ich bin oft müde“) lässt ein Sprachmodell Nährwerte, Mahlzeiten und Zutaten
   des Zeitraums auswerten – bezogen auf Alter, Gewicht, Größe, Aktivität und Abnehmziel
   aus „Ich“ (Tagesdurchschnitte gegen den persönlichen Bedarf, Anteil einzelner
@@ -82,10 +82,6 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   alles korrigieren oder das Foto mit geänderter Beschreibung neu schätzen lassen.
   Fotos werden nicht gespeichert. Die Genauigkeit steigt erst nach
   einigen Korrekturen je Zutat spürbar.
-- **PC/Ollama aus der App starten**: Ist Ollama nicht erreichbar, zeigt die App
-  einen Hinweis. PC aus → „PC starten“ (Wake-on-LAN vom Pi); PC an, Ollama aus →
-  „Ollama starten“ (Start-Helfer auf dem PC). Ollama lässt sich in den Ollama-Einstellungen auch beenden (RAM/VRAM frei, z. B. zum Spielen); der PC wird nie heruntergefahren. Ist jemand am PC angemeldet, startet der Helfer die Ollama-Tray-App in dessen Sitzung (Tray-Symbol wie bei manuellem Start; „Quit“ im Tray beendet alles); ohne Anmeldung läuft `ollama serve` unsichtbar. Ist jemand am PC angemeldet, startet der Helfer die Ollama-Tray-App in dessen Sitzung (Tray-Symbol wie bei manuellem Start; „Quit“ im Tray beendet alles); ohne Anmeldung läuft `ollama serve` unsichtbar.
-  Einrichtung: siehe unten.
 - **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).
 - **Spekulier**: Links neben „Eintragen“ zeigt ein Popover, was im Text erkannt wurde und wie sich die Tageswerte
@@ -96,37 +92,6 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Soll-Mengen wird gespeichert und im Soll-Mengen-Dialog je Nährwert als Liniendiagramm angezeigt.
 - **Ballaststoffe** werden je Zutat beim Scannen/Schätzen mitgespeichert (nicht in der Tagesliste). Fehlt der Wert
   beim Eintragen, wird er abgefragt (eintragen, online schätzen oder überspringen).
-
-## PC/Ollama aus der App starten (Einrichtung)
-
-1. **MAC-Adresse** am Windows-PC: `ipconfig /all` → Abschnitt „Ethernet-Adapter
-   Ethernet“ (LAN-Karte, nicht WLAN/Bluetooth/vEthernet) → „Physische Adresse“.
-2. **Wake-on-LAN aktivieren**: BIOS („Wake on LAN“ / „Power On By PCI-E“), im
-   Geräte-Manager beim Netzwerkadapter → Energieverwaltung „Magic Packet“
-   erlauben; Windows-Schnellstart deaktivieren.
-3. **Start-Helfer** automatisch einrichten: `tools/install-ollama-launcher.ps1`
-   als Administrator in PowerShell ausführen (z. B. aus einem Checkout:
-   `powershell -ExecutionPolicy Bypass -File tools\install-ollama-launcher.ps1`). Es holt
-   `ollama-launcher.ps1` nach `%USERPROFILE%\.scripts\ollama`, erzeugt
-   `ollama-launcher.token`, richtet urlacl, Firewall und die Aufgabe „Ollama Launcher“
-   (Beim Systemstart) ein und zeigt das Token an. Manuell geht es so:
-   **Start-Helfer** `tools/ollama-launcher.ps1` auf den PC kopieren, daneben eine
-   Datei `ollama-launcher.token` mit einem zufälligen Token (≥ 16 Zeichen) anlegen.
-   Einmalig als Administrator `netsh http add urlacl url=http://+:11435/ user=<Benutzer>`
-   und Firewall-Regel für TCP 11434 und 11435 nur im lokalen Netz.
-   Als Aufgabe „Beim Systemstart“ unter deinem Benutzer ausführen
-   (`powershell -ExecutionPolicy Bypass -File ...\ollama-launcher.ps1`); alternativ
-   Autologin einrichten. Der Helfer startet beim Boot auch gleich Ollama
-   (`OLLAMA_HOST=0.0.0.0`) und startet ausschließlich `ollama serve`.
-4. In der App: Zahnrad → „Ollama (URL, PC-Start)“ → MAC, Helfer-URL
-   (Standard `http://<ollama-host>:11435`) und dasselbe Token eintragen.
-   Alternativ per Env: `WOL_MAC`, `WOL_BROADCAST`, `OLLAMA_LAUNCHER_URL`,
-   `OLLAMA_LAUNCHER_TOKEN`.
-
-Hinweis: Das Magic Packet ist ein UDP-Broadcast. Aus einem Docker-Swarm-Container
-erreicht er das LAN ggf. nicht; dann als Broadcast-Adresse den Directed-Broadcast
-des Netzes (z. B. `192.168.178.255`) eintragen oder einen Sender mit
-Host-Netzwerk verwenden. Das lässt sich nur im echten Netz prüfen.
 
 ## Tech-Stack
 
@@ -142,7 +107,7 @@ Host-Netzwerk verwenden. Das lässt sich nur im echten Netz prüfen.
 cd backend
 npm install
 npm run dev            # http://localhost:3003, DB unter backend/data/calories.db, OFF_MODE=stub (Default)
-npm test               # Tellerfoto-Analyse und Statusprüfung gegen Mock-Ollama
+npm test               # Tellerfoto-Analyse gegen Mock-Ollama
 # Echtes Vision-Modell prüfen: OLLAMA_URL=http://<pc>:11434 npm run test:live -- bild.jpg "Beschreibung"
 
 # Frontend (separates Terminal)
