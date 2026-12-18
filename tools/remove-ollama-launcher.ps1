@@ -59,10 +59,22 @@ if ($RemoveOllamaAccess) {
   Write-Host 'Benutzervariable OLLAMA_HOST entfernt (Ollama danach neu starten).'
 }
 
+# Das vom Helfer gestartete "ollama serve" hält die Log-Dateien im Ordner offen: Ollama kurz beenden.
+$ollama = Get-Process -Name 'ollama', 'ollama app', 'ollama_llama_server' -ErrorAction SilentlyContinue
+if ($ollama) {
+  $ollama | Stop-Process -Force
+  Write-Host 'Ollama beendet (wegen gesperrter Log-Dateien); danach normal neu starten (Startmenü/Tray).'
+  Start-Sleep -Seconds 2
+}
+
 $dir = Join-Path $env:USERPROFILE '.scripts\ollama'
 if (Test-Path $dir) {
-  Remove-Item -Recurse -Force $dir
-  Write-Host "Ordner gelöscht: $dir"
+  try {
+    Remove-Item -Recurse -Force $dir
+    Write-Host "Ordner gelöscht: $dir"
+  } catch {
+    Write-Warning "Ordner konnte nicht vollständig gelöscht werden ($($_.Exception.Message)). Nach einem Neustart des PCs von Hand löschen: $dir"
+  }
 }
 
 Write-Host 'Fertig. Der Ollama-Start-Helfer ist entfernt.'
