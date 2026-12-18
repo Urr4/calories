@@ -63,6 +63,7 @@ before(async () => {
         return reply(res, { name: 'Salami-Reis', prep: 'Reis kochen, Salami dazu.', items: [{ name: 'Reis', quantity_g: 200 }, { name: 'Gyros', quantity_g: 50 }, { name: 'Salami', quantity_g: 30 }] });
       }
       if (/Kochen\/Garen ändert/.test(p.messages[0].content)) return reply(res, { cooked_g_per_100g_raw: 250 });
+      if (/extrahierst/.test(p.messages[0].content)) return reply(res, { items: [{ name: 'Mais', quantity_g: 400, estimated: false, unit: 'Dose', count: 1 }] });
       if (/Websuchen/.test(p.messages[0].content)) {
         return reply(res, { findings: [{ topic: 'Salz', issue: 'Salami täglich' }], queries: ['Salami Alternativen weniger Salz'] });
       }
@@ -235,4 +236,21 @@ test('cooked/raw: factor is searched online once, stored, and the quantity conve
   const put = await fetch(`${base}/api/ingredients/${noodles.id}`, { method: 'PUT', headers: json,
     body: JSON.stringify({ name: 'Nudeln', ...n, nutritionState: 'cooked' }) });
   assert.strictEqual((await put.json()).nutritionState, 'cooked');
+});
+
+test('personal unit weights: a correction teaches "eine Dose" and the next parse uses it', async () => {
+  const n = { caloriesPer100g: 80, proteinPer100g: 3, carbsPer100g: 14, fatPer100g: 1, saltPer100g: 0.5 };
+  const mais = await (await post('/api/ingredients', { name: 'Mais', source: 'manual', ...n })).json();
+  const parse = async () => (await (await post('/api/meals/parse', { text: 'eine Dose Mais' })).json()).items[0];
+  const first = await parse();
+  assert.deepStrictEqual([first.quantityG, first.unit, first.count, first.unitNote], [400, 'Dose', 1, null]);
+  const meal = await (await post('/api/meals', { date: '2026-03-01', text: 'eine Dose Mais',
+    items: [{ ingredientId: mais.id, quantityG: 400, unit: 'Dose', unitCount: 1 }] })).json();
+  assert.strictEqual(meal.items[0].unit, 'Dose');
+  const put = await fetch(`${base}/api/meals/${meal.id}/items/${meal.items[0].id}`, { method: 'PUT', headers: json, body: JSON.stringify({ quantityG: 240 }) });
+  assert.strictEqual(put.status, 200);
+  const second = await parse();
+  assert.strictEqual(second.quantityG, 240);
+  assert.match(second.unitNote, /240 g/);
+  assert.strictEqual(second.estimated, true);
 });

@@ -5,6 +5,7 @@ const websearch = require('../websearch');
 const { nameKey, keyFor } = require('../util');
 const { toApi: ingredientToApi } = require('./ingredients');
 const cooking = require('../cooking');
+const units = require('../units');
 
 const router = express.Router();
 
@@ -29,6 +30,8 @@ function mealToApi(meal, items) {
       quantityG: i.quantity_g,
       estimated: !!i.estimated,
       note: i.note ?? null,
+      unit: i.unit ?? null,
+      unitCount: i.unit_count ?? null,
       calories: i.calories,
       saltG: i.salt_g,
       proteinG: i.protein_g,
@@ -70,16 +73,23 @@ router.post('/parse', async (req, res) => {
   try {
     const known = db.all("SELECT * FROM ingredients WHERE kind = 'ingredient' ORDER BY name");
     const hints = await portionHints(text);
-    const items = await ollama.extractIngredients(text, known.map((k) => k.name), hints);
+    const items = await ollama.extractIngredients(text, known.map((k) => k.name), hints, units.overview());
     const byKey = new Map(known.map((k) => [k.name_key, k]));
     res.json({
       items: items.map((i) => {
         const ing = byKey.get(nameKey(i.name));
+        const unit = units.normalizeUnit(i.unit);
+        const count = unit ? i.count ?? 1 : null;
+        // Personal weight of the unit (learned from corrections) beats the model's guess.
+        const learned = unit ? units.resolve(unit, ing ? ing.name : i.name) : null;
         return {
           name: ing ? ing.name : i.name,
-          quantityG: i.quantityG,
+          quantityG: learned ? count * learned : i.quantityG,
+          unit,
+          count,
+          unitNote: learned ? `${count} ${unit} = ${Math.round(count * learned)} g (je ${learned} g, aus deinen Einträgen)` : null,
           // Without any number in the text every amount is a guess.
-          estimated: i.estimated || !/\d/.test(text),
+          estimated: i.estimated || learned != null || !/\d/.test(text),
           state: i.state,
           ingredient: ing ? ingredientToApi(ing) : null,
         };
@@ -135,6 +145,8 @@ async function saveMeal(req, res) {
     const f = conv.quantityG / 100;
     rows.push({
       note: conv.note,
+      unit: units.normalizeUnit(item.unit),
+      unitCount: units.normalizeUnit(item.unit) && Number(item.unitCount) > 0 ? Number(item.unitCount) : null,
       id: db.newId(),
       ingredientId: ing.id,
       name: ing.name,
@@ -158,9 +170,9 @@ async function saveMeal(req, res) {
   for (const r of rows) {
     db.run(
       `INSERT INTO meal_items (id, meal_id, ingredient_id, name, quantity_g, calories, salt_g,
-         protein_g, carbs_g, fat_g, estimated, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         protein_g, carbs_g, fat_g, estimated, note, unit, unit_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [r.id, mealId, r.ingredientId, r.name, r.quantityG, r.calories, r.salt_g, r.protein_g,
-        r.carbs_g, r.fat_g, r.estimated ? 1 : 0, r.note]
+        r.carbs_g, r.fat_g, r.estimated ? 1 : 0, r.note, r.unit, r.unitCount]
     );
   }
   const meal = db.get('SELECT * FROM meals WHERE id = ?', [mealId]);
@@ -228,6 +240,10 @@ router.put('/:id/items/:itemId', (req, res) => {
       scaled('protein_g', 'protein_per_100g'), scaled('carbs_g', 'carbs_per_100g'),
       scaled('fat_g', 'fat_per_100g'), item.id]
   );
+  // Correcting a counted item teaches the personal weight of its unit (before the quantity is replaced).
+  if (item.unit && item.unit_count > 0 && Math.abs(q - item.quantity_g) > 0.5) {
+    units.learn(item.unit, item.name, q / item.unit_count, 'correction');
+  }
   res.json(refreshMeal(req.params.id));
 });
 

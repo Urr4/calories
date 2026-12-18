@@ -74,6 +74,10 @@ function migrate() {
   }
 
   const itemCols = all('PRAGMA table_info(meal_items)').map((c) => c.name);
+  if (itemCols.length && !itemCols.includes('unit')) {
+    _db.exec('ALTER TABLE meal_items ADD COLUMN unit TEXT');
+    _db.exec('ALTER TABLE meal_items ADD COLUMN unit_count REAL');
+  }
   if (itemCols.length && !itemCols.includes('note')) {
     _db.exec('ALTER TABLE meal_items ADD COLUMN note TEXT');
   }
@@ -173,7 +177,18 @@ function migrate() {
       carbs_g       REAL NOT NULL DEFAULT 0,
       fat_g         REAL NOT NULL DEFAULT 0,
       estimated     INTEGER NOT NULL DEFAULT 0,
-      note          TEXT
+      note          TEXT,
+      unit          TEXT,
+      unit_count    REAL
+    );
+
+    CREATE TABLE IF NOT EXISTS unit_samples (
+      id             TEXT PRIMARY KEY,
+      unit           TEXT NOT NULL,
+      ingredient_key TEXT NOT NULL,
+      grams          REAL NOT NULL,
+      source         TEXT NOT NULL,
+      created_at     TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE INDEX IF NOT EXISTS idx_meals_date ON meals(entry_date);

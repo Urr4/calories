@@ -76,6 +76,9 @@ export interface ParsedItem {
   quantityG: number;
   estimated?: boolean;
   state?: 'cooked' | 'raw' | null;
+  unit?: string | null;
+  count?: number | null;
+  unitNote?: string | null;
   ingredient: Ingredient | null;
 }
 

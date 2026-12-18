@@ -19,6 +19,11 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Schreibweise wiedererkannt werden.
 - **Zubereitete Speisen**: Das LLM zerlegt z. B. „Spiegelei“ in Ei (60 g) und
   Butter (5 g). Wer „1 Ei und 5g Butter“ schreibt, bekommt genau das.
+- **Persönliche Einheiten-Gewichte**: „Eine Dose“, „2 Scheiben“ usw. rechnet das LLM zunächst
+  mit Standardwerten um. Korrigierst du die Menge eines solchen Eintrags in der Tagesansicht,
+  merkt sich die App das Gewicht je Einheit (zuerst je Zutat, sonst je Einheit; Median der letzten 10)
+  und verwendet es beim nächsten Eintragen („1 Dose = 240 g (aus deinen Einträgen)“).
+  Beim Start werden außerdem frühere Mahlzeiten ausgewertet (Tabelle `unit_samples`).
 - **Gekocht/ungekocht**: Das LLM erkennt „200 g gekochte Nudeln“ bzw. „80 g Nudeln trocken“.
   Beziehen sich die gespeicherten Werte je 100 g auf den anderen Zustand (pro Zutat
   einstellbar, Standard „ungekocht“), wird die Menge umgerechnet. Der Umrechnungsfaktor

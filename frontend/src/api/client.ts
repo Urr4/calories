@@ -23,7 +23,7 @@ export const mealsApi = {
     date: string;
     text: string;
     kind?: 'ingredients' | 'dish';
-    items: { ingredientId: string; quantityG: number; estimated?: boolean; state?: 'cooked' | 'raw' | null }[];
+    items: { ingredientId: string; quantityG: number; estimated?: boolean; state?: 'cooked' | 'raw' | null; unit?: string | null; unitCount?: number | null }[];
   }) => api.post<Meal>('/meals', meal).then((r) => r.data),
   list: (date: string) => api.get<Meal[]>('/meals', { params: { date } }).then((r) => r.data),
   remove: (id: string) => api.delete(`/meals/${id}`),

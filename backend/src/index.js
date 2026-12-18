@@ -20,6 +20,7 @@ const TLS_KEY_PATH = process.env.TLS_KEY_PATH || path.join(path.dirname(DB_PATH)
 
 async function main() {
   await db.initDb(DB_PATH);
+  require('./units').backfill();
 
   const app = express();
   app.use(express.json({ limit: '10mb' }));

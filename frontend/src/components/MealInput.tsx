@@ -98,11 +98,11 @@ export default function MealInput({ date, onSaved }: Props) {
         date,
         text: p.text,
         kind: p.kind,
-        items: p.items.map((i) => ({ ingredientId: (i.ingredient as Ingredient).id, quantityG: i.quantityG, estimated: i.estimated, state: i.state })),
+        items: p.items.map((i) => ({ ingredientId: (i.ingredient as Ingredient).id, quantityG: i.quantityG, estimated: i.estimated, state: i.state, unit: i.unit, unitCount: i.count })),
       });
       setText('');
       reset();
-      setSavedInfo(`Eingetragen: ${meal.items.map((i) => `${i.estimated ? '~' : ''}${Math.round(i.quantityG)} g ${i.name}`).join(', ')}${meal.items.some((i) => i.estimated) ? ' (~ = Menge geschätzt)' : ''}${meal.items.filter((i) => i.note).map((i) => `\n${i.name}: ${i.note}`).join('')}`);
+      setSavedInfo(`Eingetragen: ${meal.items.map((i) => `${i.estimated ? '~' : ''}${Math.round(i.quantityG)} g ${i.name}`).join(', ')}${meal.items.some((i) => i.estimated) ? ' (~ = Menge geschätzt)' : ''}${p.items.filter((i) => i.unitNote).map((i) => `\n${i.name}: ${i.unitNote}`).join('')}${meal.items.filter((i) => i.note).map((i) => `\n${i.name}: ${i.note}`).join('')}`);
       onSaved(meal);
     } catch (err) {
       reset();
