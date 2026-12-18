@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db');
+const { getSettings, setSetting, currentWeight } = require('../userctx');
 
 const { readTargets } = require('./targets');
 const router = express.Router();
@@ -15,22 +16,21 @@ const ACTIVITY = {
 const DEFAULTS = { birthDate: '1986-02-08', activity: 'none', heightCm: 184, weeklyLossKg: 0.5, handCm: 19 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function readProfile() {
-  const text = new Map(db.all('SELECT key, value FROM text_settings').map((r) => [r.key, r.value]));
-  const num = new Map(db.all('SELECT key, value FROM settings').map((r) => [r.key, r.value]));
+function readProfile(userId) {
+  const s = getSettings(userId);
+  const num = (key, def) => (s.has(key) && Number.isFinite(Number(s.get(key))) ? Number(s.get(key)) : def);
   return {
-    birthDate: text.get('profile_birth_date') ?? DEFAULTS.birthDate,
-    activity: text.get('profile_activity') ?? DEFAULTS.activity,
-    heightCm: num.get('profile_height_cm') ?? DEFAULTS.heightCm,
-    weeklyLossKg: num.get('profile_weekly_loss_kg') ?? DEFAULTS.weeklyLossKg,
-    handCm: num.get('profile_hand_cm') ?? DEFAULTS.handCm,
+    birthDate: s.get('profile_birth_date') ?? DEFAULTS.birthDate,
+    activity: s.get('profile_activity') ?? DEFAULTS.activity,
+    heightCm: num('profile_height_cm', DEFAULTS.heightCm),
+    weeklyLossKg: num('profile_weekly_loss_kg', DEFAULTS.weeklyLossKg),
+    handCm: num('profile_hand_cm', DEFAULTS.handCm),
   };
 }
 
-const currentWeight = () =>
-  db.get('SELECT weight_kg FROM weights ORDER BY entry_date DESC, created_at DESC, rowid DESC LIMIT 1')?.weight_kg ?? null;
+const withWeight = (userId) => ({ ...readProfile(userId), currentWeightKg: currentWeight(userId) });
 
-router.get('/', (req, res) => res.json({ ...readProfile(), currentWeightKg: currentWeight() }));
+router.get('/', (req, res) => res.json(withWeight(req.userId)));
 
 router.put('/', (req, res) => {
   const b = req.body ?? {};
@@ -47,18 +47,17 @@ router.put('/', (req, res) => {
   if (!Number.isFinite(loss) || loss < 0 || loss > 1.5) {
     return res.status(400).json({ error: 'Abnehmziel muss zwischen 0 und 1,5 kg pro Woche liegen' });
   }
-  const hand = b.handCm === undefined ? readProfile().handCm : Number(b.handCm);
+  const hand = b.handCm === undefined ? readProfile(req.userId).handCm : Number(b.handCm);
   if (!Number.isFinite(hand) || hand < 12 || hand > 25) {
     return res.status(400).json({ error: 'Handlänge muss zwischen 12 und 25 cm liegen' });
   }
-  const upsert = (table, key, value) =>
-    db.run(`INSERT INTO ${table} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, [key, value]);
-  upsert('text_settings', 'profile_birth_date', b.birthDate);
-  upsert('text_settings', 'profile_activity', b.activity);
-  upsert('settings', 'profile_height_cm', height);
-  upsert('settings', 'profile_weekly_loss_kg', loss);
-  upsert('settings', 'profile_hand_cm', hand);
-  res.json({ ...readProfile(), currentWeightKg: currentWeight() });
+  const u = req.userId;
+  setSetting(u, 'profile_birth_date', b.birthDate);
+  setSetting(u, 'profile_activity', b.activity);
+  setSetting(u, 'profile_height_cm', height);
+  setSetting(u, 'profile_weekly_loss_kg', loss);
+  setSetting(u, 'profile_hand_cm', hand);
+  res.json(withWeight(u));
 });
 
 function ageYears(birthDate, now = new Date()) {
@@ -98,16 +97,39 @@ function computeNeeds(p, weightKg, now = new Date()) {
   };
 }
 
-router.get('/needs', (req, res) => {
-  const weight = currentWeight();
-  if (weight == null) return res.status(400).json({ error: 'Kein Gewicht erfasst' });
-  const needs = computeNeeds(readProfile(), weight);
-  // Own protein target instead of 1.6 g/kg, which is far too high at a high body weight.
-  needs.proteinG = Math.round(readTargets().ideal.proteinG);
+// Needs with the own protein target (1.6 g/kg is far too high at a high body weight); carbs are the rest.
+function needsFor(userId, weightKg) {
+  const needs = computeNeeds(readProfile(userId), weightKg);
+  needs.proteinG = Math.round(readTargets(userId).ideal.proteinG);
   needs.carbsG = Math.max(Math.round((needs.calories - needs.proteinG * 4 - needs.fatG * 9) / 4), 0);
-  res.json(needs);
+  return needs;
+}
+
+// Minimum / optimum / maximum per nutrient, derived from the need. Protein keeps the own
+// target range; fat 20-35 % and carbs 40-60 % of the calories; salt up to 6 g.
+function proposeTargets(needs, current) {
+  const r = Math.round;
+  const clamp = (min, ideal, max) => ({ min: Math.min(min, ideal), ideal, max: Math.max(max, ideal) });
+  const kcal = clamp(r(needs.calories * 0.9), needs.calories, r(Math.min(needs.calories * 1.1, Math.max(needs.maintenanceCalories, needs.calories))));
+  const fat = clamp(r((needs.calories * 0.2) / 9), needs.fatG, r((needs.calories * 0.35) / 9));
+  const carbs = clamp(r((needs.calories * 0.4) / 4), needs.carbsG, r((needs.calories * 0.6) / 4));
+  const protein = { min: current.min.proteinG, ideal: needs.proteinG, max: Math.max(current.max.proteinG, needs.proteinG) };
+  protein.min = Math.min(protein.min, protein.ideal);
+  const salt = { min: 2, ideal: 5, max: needs.saltG };
+  const by = { calories: kcal, fatG: fat, carbsG: carbs, proteinG: protein, saltG: salt };
+  const out = { min: {}, ideal: {}, max: {} };
+  for (const [field, v] of Object.entries(by)) for (const level of ['min', 'ideal', 'max']) out[level][field] = v[level];
+  return out;
+}
+
+router.get('/needs', (req, res) => {
+  const weight = currentWeight(req.userId);
+  if (weight == null) return res.status(400).json({ error: 'Kein Gewicht erfasst' });
+  const needs = needsFor(req.userId, weight);
+  res.json({ ...needs, proposed: proposeTargets(needs, readTargets(req.userId)), current: readTargets(req.userId) });
 });
 
 module.exports = router;
 module.exports.computeNeeds = computeNeeds;
 module.exports.readProfile = readProfile;
+module.exports.needsFor = needsFor;

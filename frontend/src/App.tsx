@@ -19,14 +19,15 @@ import KitchenIcon from '@mui/icons-material/Kitchen';
 import PersonIcon from '@mui/icons-material/Person';
 import SettingsIcon from '@mui/icons-material/Settings';
 import theme from './theme';
-import { profileApi, targetsApi } from './api/client';
+import { profileApi, setCurrentUserId, targetsApi, usersApi } from './api/client';
 import { toDateString } from './dates';
-import type { Profile, Targets } from './types';
+import type { AppUser, Profile, Targets } from './types';
 import DayPage from './pages/DayPage';
 import PeriodPage from './pages/PeriodPage';
 import IngredientsPage from './pages/IngredientsPage';
 import ProfilePage from './pages/ProfilePage';
 import ProfileConfigDialog from './components/ProfileConfigDialog';
+import UsersDialog from './components/UsersDialog';
 import TargetsDialog from './components/TargetsDialog';
 import OffConfigDialog from './components/OffConfigDialog';
 import OllamaConfigDialog from './components/OllamaConfigDialog';
@@ -46,11 +47,19 @@ export default function App() {
   const [targetsOpen, setTargetsOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [userId, setUserId] = useState('');
+  const [usersOpen, setUsersOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const [ollamaOpen, setOllamaOpen] = useState(false);
   const [ollamaRefresh, setOllamaRefresh] = useState(0);
 
   useEffect(() => {
+    usersApi.list().then((r) => {
+      setUsers(r.users);
+      setUserId(r.currentId);
+      setCurrentUserId(r.currentId);
+    }).catch(() => {});
     targetsApi.get().then(setTargets);
     profileApi.get().then(setProfile).catch(() => {});
   }, []);
@@ -65,6 +74,9 @@ export default function App() {
             <SettingsIcon />
           </IconButton>
           <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+            <MenuItem onClick={() => { setMenuAnchor(null); setUsersOpen(true); }}>
+              Nutzer: {users.find((u) => u.id === userId)?.name ?? '…'}
+            </MenuItem>
             <MenuItem onClick={() => { setMenuAnchor(null); setTargetsOpen(true); }}>
               Soll-Mengen
             </MenuItem>
@@ -90,7 +102,7 @@ export default function App() {
         ) : tab === 'ingredients' ? (
           <IngredientsPage />
         ) : (
-          <ProfilePage profile={profile} onWeightChanged={() => profileApi.get().then(setProfile)} />
+          <ProfilePage profile={profile} onWeightChanged={() => profileApi.get().then(setProfile)} onTargetsChanged={setTargets} />
         )}
       </Box>
 
@@ -115,6 +127,7 @@ export default function App() {
         onClose={() => setProfileOpen(false)}
         onSaved={setProfile}
       />
+      <UsersDialog open={usersOpen} onClose={() => setUsersOpen(false)} />
       <OffConfigDialog open={offOpen} onClose={() => setOffOpen(false)} />
       <OllamaConfigDialog open={ollamaOpen} onClose={() => setOllamaOpen(false)} onSaved={() => setOllamaRefresh((n) => n + 1)} />
     </ThemeProvider>

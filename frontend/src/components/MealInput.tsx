@@ -9,6 +9,8 @@ import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem, Pl
 import BarcodeScanDialog from './BarcodeScanDialog';
 import BarcodeConfirmDialog from './BarcodeConfirmDialog';
 import IngredientPickerDialog from './IngredientPickerDialog';
+import FiberDialog from './FiberDialog';
+import SpeculateDialog from './SpeculateDialog';
 import MealSuggestDialog from './MealSuggestDialog';
 import PlateReviewDialog, { type ReviewedRow } from './PlateReviewDialog';
 
@@ -66,6 +68,9 @@ export default function MealInput({ date, onSaved }: Props) {
   const [known, setKnown] = useState<Ingredient[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [savedInfo, setSavedInfo] = useState<string | null>(null);
+  const [fiberAsk, setFiberAsk] = useState<{ p: Pending; ingredient: Ingredient } | null>(null);
+  const skippedFiber = useRef(new Set<string>());
+  const [speculation, setSpeculation] = useState<ParsedItem[] | null>(null);
   // Blocks re-entry while a meal is being parsed or saved (double taps, repeated events).
   const inFlight = useRef(false);
   // Latest pending meal, so late/duplicate callbacks (e.g. a scanner firing twice) can't act on a stale one.
@@ -90,6 +95,13 @@ export default function MealInput({ date, onSaved }: Props) {
       setPending(p);
       return;
     }
+    const missingFiber = p.items.find(
+      (i) => i.ingredient && i.ingredient.fiberPer100g == null && !skippedFiber.current.has(i.ingredient.id)
+    )?.ingredient;
+    if (missingFiber) {
+      setFiberAsk({ p, ingredient: missingFiber });
+      return;
+    }
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -111,6 +123,37 @@ export default function MealInput({ date, onSaved }: Props) {
       inFlight.current = false;
       setBusy(false);
     }
+  };
+
+  const fiberDone = (ingredient: Ingredient | null) => {
+    if (!fiberAsk) return;
+    const { p, ingredient: asked } = fiberAsk;
+    setFiberAsk(null);
+    if (!ingredient) skippedFiber.current.add(asked.id);
+    void proceed(
+      ingredient ? { ...p, items: p.items.map((i) => (i.ingredient?.id === ingredient.id ? { ...i, ingredient } : i)) } : p
+    );
+  };
+
+  const speculate = async () => {
+    if (!text.trim() || busy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      setSpeculation(await mealsApi.parse(text.trim()));
+    } catch (err) {
+      setError(errorMessage(err, 'Analyse fehlgeschlagen.'));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const enterSpeculation = () => {
+    const items = speculation;
+    setSpeculation(null);
+    if (items) void proceed({ text: text.trim(), items, kind: 'ingredients' });
   };
 
   const submit = async () => {
@@ -409,15 +452,27 @@ export default function MealInput({ date, onSaved }: Props) {
               fullWidth
               disabled={busy || !!pending}
             />
-            <Button
-              variant="contained"
-              size="large"
-              onClick={submit}
-              disabled={busy || !!pending || !text.trim()}
-              startIcon={busy && !pending ? <CircularProgress size={18} color="inherit" /> : undefined}
-            >
-              Eintragen
-            </Button>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button
+                variant="outlined"
+                size="large"
+                onClick={speculate}
+                disabled={busy || !!pending || !text.trim()}
+                sx={{ flex: 1 }}
+              >
+                Spekulier
+              </Button>
+              <Button
+                variant="contained"
+                size="large"
+                onClick={submit}
+                disabled={busy || !!pending || !text.trim()}
+                startIcon={busy && !pending ? <CircularProgress size={18} color="inherit" /> : undefined}
+                sx={{ flex: 2 }}
+              >
+                Eintragen
+              </Button>
+            </Box>
           </>
         )}
         {mode === 'ingredients' && (
@@ -429,6 +484,12 @@ export default function MealInput({ date, onSaved }: Props) {
           Mahlzeiten vorschlagen
         </Button>
       </Stack>
+      {fiberAsk && (
+        <FiberDialog ingredient={fiberAsk.ingredient} onDone={fiberDone} onSkip={() => fiberDone(null)} />
+      )}
+      {speculation && (
+        <SpeculateDialog date={date} items={speculation} onEnter={enterSpeculation} onClose={() => setSpeculation(null)} />
+      )}
       <MealSuggestDialog open={suggestOpen} date={date} onClose={() => setSuggestOpen(false)} onSaved={onSaved} />
       {plate && (
         <PlateReviewDialog

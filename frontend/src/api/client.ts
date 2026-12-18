@@ -1,11 +1,27 @@
 import axios from 'axios';
 import type {
+  AppUser, MealPreview, TargetHistoryEntry,
   BarcodeProduct,
   DayStats, DietAdvice, MealSuggestion, Ingredient, IngredientAccuracy, IngredientKind, Meal, NutrientNeeds, NutrientsPer100g, OffCandidate, ParsedItem, PlateEstimate, PlateFeedbackRow, Profile, Targets,
   UsdaCandidate, WebCandidate, WeightEntry,
 } from '../types';
 
 const api = axios.create({ baseURL: '/api' });
+
+const USER_KEY = 'calories.userId';
+export const currentUserId = () => localStorage.getItem(USER_KEY);
+export const setCurrentUserId = (id: string) => localStorage.setItem(USER_KEY, id);
+api.interceptors.request.use((config) => {
+  const id = currentUserId();
+  if (id) config.headers.set('X-User-Id', id);
+  return config;
+});
+
+export const usersApi = {
+  list: () => api.get<{ users: AppUser[]; currentId: string }>('/users').then((r) => r.data),
+  create: (name: string) => api.post<AppUser>('/users', { name }).then((r) => r.data),
+  rename: (id: string, name: string) => api.put<AppUser>(`/users/${id}`, { name }).then((r) => r.data),
+};
 
 export function errorMessage(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { error?: string } }; message?: string };
@@ -25,6 +41,8 @@ export const mealsApi = {
     kind?: 'ingredients' | 'dish';
     items: { ingredientId: string; quantityG: number; estimated?: boolean; state?: 'cooked' | 'raw' | null; unit?: string | null; unitCount?: number | null }[];
   }) => api.post<Meal>('/meals', meal).then((r) => r.data),
+  preview: (date: string, items: { ingredientId?: string; name: string; quantityG: number; state?: 'cooked' | 'raw' | null }[]) =>
+    api.post<MealPreview>('/meals/preview', { date, items }).then((r) => r.data),
   list: (date: string) => api.get<Meal[]>('/meals', { params: { date } }).then((r) => r.data),
   remove: (id: string) => api.delete(`/meals/${id}`),
   copy: (id: string, date: string) => api.post<Meal>(`/meals/${id}/copy`, { date }).then((r) => r.data),
@@ -38,9 +56,13 @@ export const mealsApi = {
 export const ingredientsApi = {
   list: (q = '', kind?: IngredientKind, accuracy?: IngredientAccuracy) =>
     api.get<Ingredient[]>('/ingredients', { params: { q, kind, accuracy } }).then((r) => r.data),
-  update: (id: string, data: NutrientsPer100g & { name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy; nutritionState?: 'raw' | 'cooked' }) =>
+  update: (id: string, data: NutrientsPer100g & { fiberPer100g?: number | null; name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy; nutritionState?: 'raw' | 'cooked' }) =>
     api.put<Ingredient>(`/ingredients/${id}`, data).then((r) => r.data),
   remove: (id: string) => api.delete(`/ingredients/${id}`),
+  estimateFiber: (id: string) =>
+    api.post<{ fiberPer100g: number | null }>(`/ingredients/${id}/estimate-fiber`).then((r) => r.data),
+  setFiber: (id: string, fiberPer100g: number) =>
+    api.put<Ingredient>(`/ingredients/${id}/fiber`, { fiberPer100g }).then((r) => r.data),
   // Stores the decision that `name` is the product with this barcode.
   resolve: (name: string, barcode: string, kind: IngredientKind = 'ingredient') =>
     api.post<Ingredient>('/ingredients', { name, barcode, kind }).then((r) => r.data),
@@ -57,6 +79,7 @@ export const ingredientsApi = {
   save: (
     name: string,
     data: NutrientsPer100g & {
+      fiberPer100g?: number | null;
       source: 'usda' | 'web' | 'manual' | 'openfoodfacts';
       sourceId?: string;
       productName?: string;
@@ -74,6 +97,7 @@ export const statsApi = {
 export const targetsApi = {
   get: () => api.get<Targets>('/targets').then((r) => r.data),
   save: (targets: Targets) => api.put<Targets>('/targets', targets).then((r) => r.data),
+  history: () => api.get<TargetHistoryEntry[]>('/targets/history').then((r) => r.data),
 };
 
 export interface OffConfigStatus {

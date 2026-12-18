@@ -122,6 +122,7 @@ function readNutrition(n) {
     fatPer100g: fat ?? 0,
     carbsPer100g: carbs ?? 0,
     saltPer100g: saltFrom(n),
+    fiberPer100g: num(n['fiber_100g']),
     warnings,
   };
 }
@@ -185,6 +186,7 @@ async function searchRich(query, limit) {
         fatPer100g: has('fat_100g') ? n['fat_100g'] : null,
         carbsPer100g: has('carbohydrates_100g') ? n['carbohydrates_100g'] : null,
         saltPer100g: has('salt_100g') || has('sodium_100g') ? saltFrom(n) : null,
+        fiberPer100g: has('fiber_100g') ? n['fiber_100g'] : null,
       };
     });
 }
@@ -212,6 +214,7 @@ async function searchNamesOnly(query, limit) {
         fatPer100g: null,
         carbsPer100g: null,
         saltPer100g: null,
+        fiberPer100g: null,
       };
       try {
         const u = new URL(`${OFF_BASE_URL}/api/v2/product/${encodeURIComponent(h.code)}.json`);
@@ -229,6 +232,7 @@ async function searchNamesOnly(query, limit) {
           fatPer100g: val('fat_100g'),
           carbsPer100g: val('carbohydrates_100g'),
           saltPer100g: n['salt_100g'] != null || n['sodium_100g'] != null ? saltFrom(n) : null,
+          fiberPer100g: val('fiber_100g'),
         };
       } catch {
         return base;

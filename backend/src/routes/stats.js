@@ -17,8 +17,8 @@ router.get('/', (req, res) => {
   const rows = db.all(
     `SELECT entry_date AS date, SUM(calories) AS calories, SUM(salt_g) AS saltG,
             SUM(protein_g) AS proteinG, SUM(carbs_g) AS carbsG, SUM(fat_g) AS fatG
-     FROM meals WHERE entry_date BETWEEN ? AND ? GROUP BY entry_date`,
-    [from, to]
+     FROM meals WHERE user_id = ? AND entry_date BETWEEN ? AND ? GROUP BY entry_date`,
+    [req.userId, from, to]
   );
   const byDate = new Map(rows.map((r) => [r.date, r]));
 

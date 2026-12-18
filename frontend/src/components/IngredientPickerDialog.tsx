@@ -67,6 +67,7 @@ export default function IngredientPickerDialog({ ingredientName, kind = 'ingredi
   const [webSource, setWebSource] = useState<WebCandidate | null>(null);
   const [estimateInfo, setEstimateInfo] = useState<string | null>(null);
   const [manual, setManual] = useState(EMPTY);
+  const [fiber, setFiber] = useState('');
 
   const run = async (fn: () => Promise<void>, fallback: string) => {
     setBusy(true);
@@ -113,13 +114,16 @@ export default function IngredientPickerDialog({ ingredientName, kind = 'ingredi
       if (!c) throw new Error('Im Netz wurden keine brauchbaren Nährwerte gefunden.');
       setManual(Object.fromEntries(FIELDS.map(([k]) => [k, String(c[k])])) as typeof EMPTY);
       setEstimateInfo(`Richtwerte aus: ${c.sources.map((s) => new URL(s.url).hostname.replace(/^www\./, '')).join(', ')}`);
+      setFiber(c.fiberPer100g != null ? String(c.fiberPer100g) : '');
       setWebSource(c);
     }, 'Schätzung fehlgeschlagen.');
 
   const manualValues = Object.fromEntries(
     FIELDS.map(([k]) => [k, Number(manual[k].replace(',', '.'))])
   ) as Record<keyof typeof EMPTY, number>;
-  const manualValid = FIELDS.every(([k]) => manual[k].trim() !== '' && manualValues[k] >= 0);
+  const fiberNum = fiber.trim() === '' ? null : Number(fiber.replace(',', '.'));
+  const fiberOk = fiberNum === null || (Number.isFinite(fiberNum) && fiberNum >= 0);
+  const manualValid = fiberOk && FIELDS.every(([k]) => manual[k].trim() !== '' && manualValues[k] >= 0);
 
   // Values taken over unchanged from the estimate keep their "web" origin.
   const saveManual = () =>
@@ -129,8 +133,8 @@ export default function IngredientPickerDialog({ ingredientName, kind = 'ingredi
         await ingredientsApi.save(
           ingredientName,
           unchanged
-            ? { ...manualValues, source: 'web', sourceId: webSource.sourceId, productName: webSource.sources[0]?.title, kind }
-            : { ...manualValues, source: 'manual', kind }
+            ? { ...manualValues, fiberPer100g: fiberNum, source: 'web', sourceId: webSource.sourceId, productName: webSource.sources[0]?.title, kind }
+            : { ...manualValues, fiberPer100g: fiberNum, source: 'manual', kind }
         )
       );
     }, 'Speichern fehlgeschlagen.');
@@ -241,6 +245,14 @@ export default function IngredientPickerDialog({ ingredientName, kind = 'ingredi
                 slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               />
             ))}
+            <TextField
+              size="small"
+              label="Ballaststoffe (g, optional)"
+              value={fiber}
+              onChange={(e) => setFiber(e.target.value)}
+              error={!fiberOk}
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            />
             <Button variant="contained" onClick={saveManual} disabled={busy || !manualValid}>
               Speichern
             </Button>

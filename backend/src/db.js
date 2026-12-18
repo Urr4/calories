@@ -100,6 +100,10 @@ function migrate() {
   if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'nutrition_state')) {
     _db.exec(`ALTER TABLE ingredients ADD COLUMN nutrition_state TEXT NOT NULL DEFAULT 'raw'`);
   }
+  // Dietary fibre per 100 g; NULL = not known yet (the user is asked for it when the ingredient is used).
+  if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'fiber_per_100g')) {
+    _db.exec('ALTER TABLE ingredients ADD COLUMN fiber_per_100g REAL');
+  }
   if (mealCols.length && !mealCols.includes('kind')) {
     _db.exec(`ALTER TABLE meals ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredients'`);
   }
@@ -112,6 +116,28 @@ function migrate() {
       factor     REAL NOT NULL,
       source_url TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Several users share ingredients/dishes; meals, weights, profile and targets are per user.
+    CREATE TABLE IF NOT EXISTS users (
+      id         TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS user_settings (
+      user_id TEXT NOT NULL,
+      key     TEXT NOT NULL,
+      value   TEXT NOT NULL,
+      PRIMARY KEY (user_id, key)
+    );
+
+    -- Every change of the targets (min/ideal/max per nutrient as JSON), for the history chart.
+    CREATE TABLE IF NOT EXISTS target_history (
+      id         TEXT PRIMARY KEY,
+      user_id    TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      data       TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -209,13 +235,36 @@ function migrate() {
     );
   `);
 
+  migrateUsers();
+
   // Start weight of the profile ("Ich" tab).
   if (!all('SELECT id FROM weights LIMIT 1').length) {
     const today = new Date();
     const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    _db.run('INSERT INTO weights (id, entry_date, weight_kg) VALUES (?, ?, 121)', [newId(), date]);
+    _db.run("INSERT INTO weights (id, entry_date, weight_kg, user_id) VALUES (?, ?, 121, 'default')", [newId(), date]);
   }
   saveDb();
+}
+
+const DEFAULT_USER = 'default';
+
+// Existing data belongs to the first user; its profile/target settings move to user_settings.
+function migrateUsers() {
+  if (!all('SELECT id FROM users LIMIT 1').length) {
+    _db.run("INSERT INTO users (id, name) VALUES (?, 'Stefan')", [DEFAULT_USER]);
+    const copy = (table) => {
+      for (const r of all(`SELECT key, value FROM ${table} WHERE key LIKE 'profile\\_%' ESCAPE '\\' OR key LIKE 'target\\_%' ESCAPE '\\'`)) {
+        _db.run('INSERT OR IGNORE INTO user_settings (user_id, key, value) VALUES (?, ?, ?)', [DEFAULT_USER, r.key, String(r.value)]);
+      }
+    };
+    copy('settings');
+    copy('text_settings');
+  }
+  for (const table of ['meals', 'weights']) {
+    if (!all(`PRAGMA table_info(${table})`).some((c) => c.name === 'user_id')) {
+      _db.exec(`ALTER TABLE ${table} ADD COLUMN user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER}'`);
+    }
+  }
 }
 
 async function initDb(dbPath) {
@@ -270,4 +319,4 @@ function newId() {
   return uuidv4();
 }
 
-module.exports = { initDb, getDb, all, get, run, newId, saveDb };
+module.exports = { DEFAULT_USER, initDb, getDb, all, get, run, newId, saveDb };

@@ -123,6 +123,45 @@ router.post('/dish-lookup', async (req, res) => {
 });
 
 // Saves a meal; nutrition is computed from the stored per-100g values.
+// "Spekulier": values of a meal without saving it, plus the day's current totals.
+router.post('/preview', (req, res, next) => previewMeal(req, res).catch(next));
+
+async function previewMeal(req, res) {
+  const { date, items } = req.body;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || !Array.isArray(items)) {
+    return res.status(400).json({ error: 'date und items erforderlich' });
+  }
+  const out = [];
+  const total = { calories: 0, saltG: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+  for (const item of items) {
+    const q = Number(item.quantityG);
+    const ing = item.ingredientId ? db.get('SELECT * FROM ingredients WHERE id = ?', [item.ingredientId]) : null;
+    if (!ing || !(q > 0)) {
+      out.push({ name: item.name ?? '', quantityG: q || 0, known: false });
+      continue;
+    }
+    const state = item.state === 'cooked' || item.state === 'raw' ? item.state : null;
+    const conv = await cooking.toBasis(ing.name, q, state, ing.nutrition_state ?? 'raw');
+    const f = conv.quantityG / 100;
+    const n = {
+      calories: ing.calories_per_100g * f,
+      saltG: ing.salt_per_100g * f,
+      proteinG: ing.protein_per_100g * f,
+      carbsG: ing.carbs_per_100g * f,
+      fatG: ing.fat_per_100g * f,
+    };
+    for (const k of Object.keys(total)) total[k] += n[k];
+    out.push({ name: ing.name, quantityG: q, known: true, note: conv.note, ...n });
+  }
+  const day = db.get(
+    `SELECT COALESCE(SUM(calories),0) AS calories, COALESCE(SUM(salt_g),0) AS saltG, COALESCE(SUM(protein_g),0) AS proteinG,
+            COALESCE(SUM(carbs_g),0) AS carbsG, COALESCE(SUM(fat_g),0) AS fatG
+     FROM meals WHERE user_id = ? AND entry_date = ?`,
+    [req.userId, date]
+  );
+  res.json({ items: out, total, day });
+}
+
 router.post('/', (req, res, next) => saveMeal(req, res).catch(next));
 
 async function saveMeal(req, res) {
@@ -163,9 +202,9 @@ async function saveMeal(req, res) {
 
   const mealId = db.newId();
   db.run(
-    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, kind)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [mealId, date, String(text), ...NUTRIENTS.map(total), kind]
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, kind, user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [mealId, date, String(text), ...NUTRIENTS.map(total), kind, req.userId]
   );
   for (const r of rows) {
     db.run(
@@ -182,7 +221,7 @@ async function saveMeal(req, res) {
 router.get('/', (req, res) => {
   const date = String(req.query.date ?? '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'date erforderlich' });
-  const meals = db.all('SELECT * FROM meals WHERE entry_date = ? ORDER BY created_at', [date]);
+  const meals = db.all('SELECT * FROM meals WHERE user_id = ? AND entry_date = ? ORDER BY created_at', [req.userId, date]);
   res.json(
     meals.map((m) => mealToApi(m, db.all('SELECT * FROM meal_items WHERE meal_id = ?', [m.id])))
   );
@@ -196,9 +235,9 @@ router.post('/:id/copy', (req, res) => {
   if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
   const newId = db.newId();
   db.run(
-    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, portion, kind)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k]), meal.portion, meal.kind]
+    `INSERT INTO meals (id, entry_date, text, calories, salt_g, protein_g, carbs_g, fat_g, portion, kind, user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId, date, meal.text, ...NUTRIENTS.map((k) => meal[k]), meal.portion, meal.kind, req.userId]
   );
   for (const i of db.all('SELECT * FROM meal_items WHERE meal_id = ?', [meal.id])) {
     db.run(

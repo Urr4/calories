@@ -66,10 +66,13 @@ function EditDialog({ ingredient, onClose, onChanged }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [fiber, setFiber] = useState(ingredient.fiberPer100g != null ? String(ingredient.fiberPer100g) : '');
+  const fiberNum = fiber.trim() === '' ? null : Number(fiber.replace(',', '.'));
+  const fiberOk = fiberNum === null || (Number.isFinite(fiberNum) && fiberNum >= 0);
   const nums = Object.fromEntries(
     FIELDS.map(([k]) => [k, Number(values[k].replace(',', '.'))])
   ) as Record<Field, number>;
-  const valid = name.trim() !== '' && FIELDS.every(([k]) => values[k].trim() !== '' && nums[k] >= 0);
+  const valid = fiberOk && name.trim() !== '' && FIELDS.every(([k]) => values[k].trim() !== '' && nums[k] >= 0);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -117,6 +120,14 @@ function EditDialog({ ingredient, onClose, onChanged }: {
               slotProps={{ htmlInput: { inputMode: 'decimal' } }}
             />
           ))}
+          <TextField
+            size="small"
+            label="Ballaststoffe (g, optional)"
+            value={fiber}
+            onChange={(e) => setFiber(e.target.value)}
+            error={!fiberOk}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          />
         </Stack>
       </DialogContent>
       <DialogActions>
@@ -132,7 +143,7 @@ function EditDialog({ ingredient, onClose, onChanged }: {
         <Button
           variant="contained"
           disabled={busy || !valid}
-          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, kind, accuracy, nutritionState }))}
+          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, fiberPer100g: fiberNum, kind, accuracy, nutritionState }))}
         >
           Speichern
         </Button>

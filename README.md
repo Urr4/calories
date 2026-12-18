@@ -88,6 +88,14 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Einrichtung: siehe unten.
 - **Soll-Mengen** konfigurierbar (Einstellungen oben rechts).
 - Installierbar als PWA (Manifest + Service Worker).
+- **Spekulier**: Links neben „Eintragen“ zeigt ein Popover, was im Text erkannt wurde und wie sich die Tageswerte
+  (bisher → danach, gegen Ideal/Max) ändern würden, ohne zu speichern; von dort kann man doch eintragen.
+- **Mehrere Nutzer** (Einstellungen → Nutzer): Zutaten und Gerichte sind global; Mahlzeiten, Gewichte, Ich-Config,
+  Soll-Mengen und Nährstoffbedarf sind je Nutzer. Der aktive Nutzer wird im Browser gemerkt (Header `X-User-Id`).
+- **Nährstoffbedarf prüfen** zeigt Min/Optimum/Max und kann sie als neue Soll-Mengen übernehmen. Der Verlauf der
+  Soll-Mengen wird gespeichert und im Soll-Mengen-Dialog je Nährwert als Liniendiagramm angezeigt.
+- **Ballaststoffe** werden je Zutat beim Scannen/Schätzen mitgespeichert (nicht in der Tagesliste). Fehlt der Wert
+  beim Eintragen, wird er abgefragt (eintragen, online schätzen oder überspringen).
 
 ## PC/Ollama aus der App starten (Einrichtung)
 

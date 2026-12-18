@@ -53,8 +53,8 @@ function recentExamples() {
   return [...lines];
 }
 
-async function runEstimate(image, hint) {
-  const handCm = readProfile().handCm;
+async function runEstimate(image, hint, userId) {
+  const handCm = readProfile(userId).handCm;
   const known = db.all("SELECT * FROM ingredients WHERE kind = 'ingredient' ORDER BY name");
   const items = await ollama.estimatePlate(image, {
     knownNames: known.map((k) => k.name), handCm, examples: recentExamples(), hint,
@@ -82,13 +82,13 @@ async function runEstimate(image, hint) {
 const JOB_TTL_MS = 10 * 60 * 1000;
 const jobs = new Map();
 
-function startJob(image, hint) {
+function startJob(image, hint, userId) {
   const now = Date.now();
   for (const [k, j] of jobs) if (now - j.createdAt > JOB_TTL_MS) jobs.delete(k);
   const id = db.newId();
   const job = { status: 'pending', createdAt: now };
   jobs.set(id, job);
-  runEstimate(image, hint).then(
+  runEstimate(image, hint, userId).then(
     (result) => Object.assign(job, { status: 'done', result }),
     (err) => {
       console.error(`Plate estimate failed: ${err.message}`);
@@ -106,7 +106,7 @@ router.post('/estimate', (req, res) => {
   const image = String(req.body?.image ?? '').replace(/^data:[^,]*,/, '');
   const hint = String(req.body?.hint ?? '').trim().slice(0, 500);
   if (image.length < 100) return res.status(400).json({ error: 'image erforderlich' });
-  res.status(202).json({ jobId: startJob(image, hint) });
+  res.status(202).json({ jobId: startJob(image, hint, req.userId) });
 });
 
 router.get('/estimate/:jobId', (req, res) => {

@@ -10,8 +10,9 @@ import {
   Alert,
   Box,
 } from '@mui/material';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { errorMessage, targetsApi } from '../api/client';
-import type { TargetAmounts, Targets } from '../types';
+import type { TargetAmounts, TargetHistoryEntry, Targets } from '../types';
 
 interface Props {
   open: boolean;
@@ -47,11 +48,13 @@ const num = (s: string) => Number(s.replace(',', '.'));
 export default function TargetsDialog({ open, targets, onClose, onSaved }: Props) {
   const [values, setValues] = useState<Form>(toForm(targets));
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<TargetHistoryEntry[]>([]);
 
   useEffect(() => {
     if (open) {
       setValues(toForm(targets));
       setError(null);
+      targetsApi.history().then(setHistory).catch(() => {});
     }
   }, [open, targets]);
 
@@ -105,6 +108,31 @@ export default function TargetsDialog({ open, targets, onClose, onSaved }: Props
             ))
           )}
         </Box>
+        <Typography variant="subtitle1" sx={{ mt: 3, mb: 1 }}>Verlauf der Soll-Mengen</Typography>
+        {history.length < 2 && (
+          <Typography variant="body2" color="text.secondary">Der Verlauf erscheint, sobald die Soll-Mengen mehrfach geändert wurden.</Typography>
+        )}
+        {FIELDS.map(({ key, label }) => {
+          const data = history.map((h) => ({ label: `${h.date.slice(8, 10)}.${h.date.slice(5, 7)}.`, min: h.targets.min[key], ideal: h.targets.ideal[key], max: h.targets.max[key] }));
+          return (
+            <Box key={key} sx={{ mb: 2 }}>
+              <Typography variant="caption">{label}</Typography>
+              <Box sx={{ height: 140 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={data} margin={{ top: 4, right: 12, bottom: 0, left: -12 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="label" />
+                    <YAxis domain={['auto', 'auto']} />
+                    <Tooltip />
+                    <Line type="stepAfter" dataKey="max" name="Max" stroke="#ed6c02" dot={false} isAnimationActive={false} />
+                    <Line type="stepAfter" dataKey="ideal" name="Ideal" stroke="#1976d2" strokeWidth={2} dot isAnimationActive={false} />
+                    <Line type="stepAfter" dataKey="min" name="Min" stroke="#9e9e9e" dot={false} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </Box>
+            </Box>
+          );
+        })}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Abbrechen</Button>

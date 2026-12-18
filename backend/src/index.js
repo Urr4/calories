@@ -25,6 +25,8 @@ async function main() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
 
+  app.use('/api', require('./userctx').middleware);
+  app.use('/api/users', require('./routes/users'));
   app.use('/api/ingredients', require('./routes/ingredients'));
   app.use('/api/meals', require('./routes/meals'));
   app.use('/api/stats', require('./routes/stats'));

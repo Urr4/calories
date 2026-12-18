@@ -24,12 +24,12 @@ router.get('/', (req, res) => {
   let rows;
   if (from || to) {
     rows = db.all(
-      `SELECT * FROM weights WHERE entry_date >= ? AND entry_date <= ? ${order}`,
-      [from || '0000-01-01', to || '9999-12-31']
+      `SELECT * FROM weights WHERE user_id = ? AND entry_date >= ? AND entry_date <= ? ${order}`,
+      [req.userId, from || '0000-01-01', to || '9999-12-31']
     );
   } else {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 1000);
-    rows = db.all(`SELECT * FROM weights ${order} LIMIT ?`, [limit]);
+    rows = db.all(`SELECT * FROM weights WHERE user_id = ? ${order} LIMIT ?`, [req.userId, limit]);
   }
   res.json(rows.reverse().map(toApi));
 });
@@ -41,7 +41,7 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'Gewicht muss zwischen 20 und 500 kg liegen' });
   }
   const id = db.newId();
-  db.run('INSERT INTO weights (id, entry_date, weight_kg) VALUES (?, ?, ?)', [id, today(), Math.round(kg * 10) / 10]);
+  db.run('INSERT INTO weights (id, entry_date, weight_kg, user_id) VALUES (?, ?, ?, ?)', [id, today(), Math.round(kg * 10) / 10, req.userId]);
   res.status(201).json(toApi(db.get('SELECT * FROM weights WHERE id = ?', [id])));
 });
 

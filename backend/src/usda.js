@@ -5,7 +5,7 @@ const USDA_URL = 'https://api.nal.usda.gov/fdc/v1/foods/search';
 const API_KEY = () => process.env.USDA_API_KEY || 'DEMO_KEY';
 
 // FoodData Central nutrient numbers.
-const N = { kcal: '208', protein: '203', fat: '204', carbs: '205', sodiumMg: '307' };
+const N = { kcal: '208', protein: '203', fat: '204', carbs: '205', sodiumMg: '307', fiber: '291' };
 
 function nutrient(food, number, unit) {
   const n = (food.foodNutrients || []).find(
@@ -29,6 +29,7 @@ function mapFood(food) {
     fatPer100g: nutrient(food, N.fat) ?? 0,
     carbsPer100g: nutrient(food, N.carbs) ?? 0,
     saltPer100g: Math.round(sodiumMg * 2.5) / 1000,
+    fiberPer100g: nutrient(food, N.fiber),
   };
 }
 

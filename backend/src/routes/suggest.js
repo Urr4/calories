@@ -20,10 +20,10 @@ router.post('/meal', async (req, res) => {
   const consumed = db.get(
     `SELECT COALESCE(SUM(calories), 0) AS calories, COALESCE(SUM(protein_g), 0) AS proteinG,
             COALESCE(SUM(carbs_g), 0) AS carbsG, COALESCE(SUM(fat_g), 0) AS fatG, COALESCE(SUM(salt_g), 0) AS saltG
-     FROM meals WHERE entry_date = ?`,
-    [date]
+     FROM meals WHERE user_id = ? AND entry_date = ?`,
+    [req.userId, date]
   );
-  const targets = readTargets();
+  const targets = readTargets(req.userId);
   const { goal, over, limit, boost } = mealGoal(consumed, targets);
   if (goal.calories < 50) return res.json(buildResult({ name: '', items: [], total: Object.fromEntries(FIELDS.map((f) => [f, 0])) }, consumed, targets, over, goal));
   try {

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Card, CardContent, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, Stack, Table, TableBody, TableCell, TableRow, TextField, Typography,
+  DialogTitle, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import OptimizeDietPopover from '../components/OptimizeDietPopover';
-import { errorMessage, profileApi, weightsApi } from '../api/client';
-import type { NutrientNeeds, Profile, WeightEntry } from '../types';
+import { errorMessage, profileApi, targetsApi, weightsApi } from '../api/client';
+import type { NutrientNeeds, Profile, Targets, WeightEntry } from '../types';
 
 const f = (v: number, d = 1) => v.toFixed(d).replace('.', ',');
 const shortDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
@@ -14,18 +14,33 @@ const shortDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 interface Props {
   profile: Profile | null;
   onWeightChanged: () => void;
+  onTargetsChanged: (t: Targets) => void;
 }
 
-function NeedsDialog({ needs, onClose }: { needs: NutrientNeeds; onClose: () => void }) {
-  const rows: [string, string][] = [
-    ['Kalorien', `${needs.calories} kcal`],
-    ['Fett', `${needs.fatG} g`],
-    ['Kohlenhydrate', `${needs.carbsG} g`],
-    ['Eiweiß', `${needs.proteinG} g`],
-    ['Salz', `max. ${needs.saltG} g`],
-  ];
+const NEED_ROWS: { key: keyof Targets['ideal']; label: string; unit: string; d: number }[] = [
+  { key: 'calories', label: 'Kalorien', unit: 'kcal', d: 0 },
+  { key: 'fatG', label: 'Fett', unit: 'g', d: 0 },
+  { key: 'carbsG', label: 'Kohlenhydrate', unit: 'g', d: 0 },
+  { key: 'proteinG', label: 'Eiweiß', unit: 'g', d: 0 },
+  { key: 'saltG', label: 'Salz', unit: 'g', d: 1 },
+];
+
+function NeedsDialog({ needs, onClose, onAdopted }: { needs: NutrientNeeds; onClose: () => void; onAdopted: (t: Targets) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const adopt = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onAdopted(await targetsApi.save(needs.proposed));
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err, 'Übernehmen fehlgeschlagen.'));
+      setBusy(false);
+    }
+  };
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Nährstoffbedarf pro Tag</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
@@ -33,31 +48,45 @@ function NeedsDialog({ needs, onClose }: { needs: NutrientNeeds; onClose: () => 
           Abnehmziel {f(needs.weeklyLossKg, 2)} kg/Woche
         </Typography>
         {needs.warnings.map((w) => <Alert key={w} severity="warning" sx={{ mb: 1 }}>{w}</Alert>)}
+        {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
         <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell />
+              <TableCell align="right">Min</TableCell>
+              <TableCell align="right">Optimum</TableCell>
+              <TableCell align="right">Max</TableCell>
+              <TableCell align="right">Aktuell Soll</TableCell>
+            </TableRow>
+          </TableHead>
           <TableBody>
-            {rows.map(([k, v]) => (
-              <TableRow key={k}>
-                <TableCell>{k}</TableCell>
-                <TableCell align="right"><b>{v}</b></TableCell>
+            {NEED_ROWS.map(({ key, label, unit, d }) => (
+              <TableRow key={key}>
+                <TableCell>{label} ({unit})</TableCell>
+                <TableCell align="right">{f(needs.proposed.min[key], d)}</TableCell>
+                <TableCell align="right"><b>{f(needs.proposed.ideal[key], d)}</b></TableCell>
+                <TableCell align="right">{f(needs.proposed.max[key], d)}</TableCell>
+                <TableCell align="right" sx={{ color: 'text.secondary' }}>{f(needs.current.ideal[key], d)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
           Grundumsatz {needs.bmr} kcal, Erhaltungsbedarf {needs.maintenanceCalories} kcal, Defizit {needs.dailyDeficit} kcal/Tag
-          (Mifflin-St-Jeor, männlich; 7700 kcal je kg). Eiweiß 1,6 g je kg Körpergewicht, Fett 25 % der Kalorien,
-          Rest Kohlenhydrate. Richtwerte, keine medizinische Beratung.
+          (Mifflin-St-Jeor, männlich; 7700 kcal je kg). Eiweiß richtet sich nach deinem eigenen Eiweißziel, Fett 20–35 %
+          und Kohlenhydrate 40–60 % der Kalorien. Richtwerte, keine medizinische Beratung.
         </Typography>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Schließen</Button>
+        <Button onClick={onClose} disabled={busy}>Schließen</Button>
+        <Button variant="contained" onClick={adopt} disabled={busy}>Als Soll-Mengen übernehmen</Button>
       </DialogActions>
     </Dialog>
   );
 }
 
 // "Ich" tab: current weight, new measurement, weight chart and nutrient need.
-export default function ProfilePage({ profile, onWeightChanged }: Props) {
+export default function ProfilePage({ profile, onWeightChanged, onTargetsChanged }: Props) {
   const [entries, setEntries] = useState<WeightEntry[]>([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -187,7 +216,7 @@ export default function ProfilePage({ profile, onWeightChanged }: Props) {
           Nährstoffbedarf prüfen
         </Button>
       </Stack>
-      {needs && <NeedsDialog needs={needs} onClose={() => setNeeds(null)} />}
+      {needs && <NeedsDialog needs={needs} onClose={() => setNeeds(null)} onAdopted={onTargetsChanged} />}
     </Box>
   );
 }

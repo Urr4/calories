@@ -64,6 +64,7 @@ before(async () => {
       }
       if (/Kochen\/Garen ändert/.test(p.messages[0].content)) return reply(res, { cooked_g_per_100g_raw: 250 });
       if (/extrahierst/.test(p.messages[0].content)) return reply(res, { items: [{ name: 'Mais', quantity_g: 400, estimated: false, unit: 'Dose', count: 1 }] });
+      if (/Ballaststoffgehalt/.test(p.messages[0].content)) return reply(res, { fiber: 2.5 });
       if (/Websuchen/.test(p.messages[0].content)) {
         return reply(res, { findings: [{ topic: 'Salz', issue: 'Salami täglich' }], queries: ['Salami Alternativen weniger Salz'] });
       }
@@ -253,4 +254,52 @@ test('personal unit weights: a correction teaches "eine Dose" and the next parse
   assert.strictEqual(second.quantityG, 240);
   assert.match(second.unitNote, /240 g/);
   assert.strictEqual(second.estimated, true);
+});
+
+test('fibre: optional per ingredient, estimated online, set separately', async () => {
+  const n = { caloriesPer100g: 50, proteinPer100g: 1, carbsPer100g: 10, fatPer100g: 0, saltPer100g: 0 };
+  const ing = await (await post('/api/ingredients', { name: 'Fasertest', source: 'manual', ...n })).json();
+  assert.strictEqual(ing.fiberPer100g, null);
+  const est = await (await post(`/api/ingredients/${ing.id}/estimate-fiber`, {})).json();
+  assert.strictEqual(est.fiberPer100g, 2.5);
+  const put = await fetch(`${base}/api/ingredients/${ing.id}/fiber`, { method: 'PUT', headers: json, body: JSON.stringify({ fiberPer100g: 2.5 }) });
+  assert.strictEqual((await put.json()).fiberPer100g, 2.5);
+  const keep = await (await fetch(`${base}/api/ingredients/${ing.id}`, { method: 'PUT', headers: json, body: JSON.stringify({ name: 'Fasertest', ...n }) })).json();
+  assert.strictEqual(keep.fiberPer100g, 2.5);
+  assert.strictEqual((await fetch(`${base}/api/ingredients/${ing.id}/fiber`, { method: 'PUT', headers: json, body: JSON.stringify({ fiberPer100g: -1 }) })).status, 400);
+});
+
+test('users: own weights, profile, targets (with history) and meals; ingredients are shared', async () => {
+  const created = await (await post('/api/users', { name: 'Anna' })).json();
+  assert.ok(created.id);
+  assert.strictEqual((await post('/api/users', { name: 'anna' })).status, 409);
+  const as = (id) => ({ 'content-type': 'application/json', 'x-user-id': id });
+  const w = await fetch(`${base}/api/weights`, { method: 'POST', headers: as(created.id), body: JSON.stringify({ weightKg: 70 }) });
+  assert.strictEqual(w.status, 201);
+  assert.deepStrictEqual((await (await fetch(`${base}/api/weights`, { headers: as(created.id) })).json()).map((x) => x.weightKg), [70]);
+  const mine = await (await fetch(`${base}/api/weights`)).json();
+  assert.ok(!mine.some((x) => x.weightKg === 70));
+  assert.strictEqual((await (await fetch(`${base}/api/profile`, { headers: as(created.id) })).json()).currentWeightKg, 70);
+  const t = await (await fetch(`${base}/api/targets`, { headers: as(created.id) })).json();
+  t.ideal.calories = 1800; t.max.calories = 2200;
+  assert.strictEqual((await fetch(`${base}/api/targets`, { method: 'PUT', headers: as(created.id), body: JSON.stringify(t) })).status, 200);
+  assert.strictEqual((await (await fetch(`${base}/api/targets`)).json()).ideal.calories, 2000);
+  const hist = await (await fetch(`${base}/api/targets/history`, { headers: as(created.id) })).json();
+  assert.strictEqual(hist.at(-1).targets.ideal.calories, 1800);
+  const needs = await (await fetch(`${base}/api/profile/needs`, { headers: as(created.id) })).json();
+  assert.ok(needs.proposed.min.calories <= needs.proposed.ideal.calories && needs.proposed.ideal.calories <= needs.proposed.max.calories);
+  const ing = await (await post('/api/ingredients', { name: 'Gemeinsam', source: 'manual', caloriesPer100g: 100, proteinPer100g: 1, carbsPer100g: 1, fatPer100g: 1, saltPer100g: 0 })).json();
+  const m = await fetch(`${base}/api/meals`, { method: 'POST', headers: as(created.id), body: JSON.stringify({ date: '2026-04-01', text: 'x', items: [{ ingredientId: ing.id, quantityG: 100 }] }) });
+  assert.strictEqual(m.status, 201);
+  assert.strictEqual((await (await fetch(`${base}/api/meals?date=2026-04-01`, { headers: as(created.id) })).json()).length, 1);
+  assert.strictEqual((await (await fetch(`${base}/api/meals?date=2026-04-01`)).json()).length, 0);
+});
+
+test('preview computes nutrition without saving', async () => {
+  const ing = await (await post('/api/ingredients', { name: 'Vorschau', source: 'manual', caloriesPer100g: 200, proteinPer100g: 10, carbsPer100g: 5, fatPer100g: 1, saltPer100g: 0.5 })).json();
+  const r = await (await post('/api/meals/preview', { date: '2026-05-05', items: [{ ingredientId: ing.id, quantityG: 50 }, { name: 'Unbekannt', quantityG: 10 }] })).json();
+  assert.strictEqual(r.total.calories, 100);
+  assert.strictEqual(r.items[1].known, false);
+  assert.strictEqual(r.day.calories, 0);
+  assert.strictEqual((await (await fetch(`${base}/api/meals?date=2026-05-05`)).json()).length, 0);
 });

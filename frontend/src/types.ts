@@ -16,6 +16,7 @@ export interface Ingredient {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fiberPer100g?: number | null;
 }
 
 export interface OffCandidate {
@@ -26,6 +27,7 @@ export interface OffCandidate {
   caloriesPer100g: number | null;
   proteinPer100g: number | null;
   fatPer100g: number | null;
+  fiberPer100g?: number | null;
   carbsPer100g: number | null;
   saltPer100g: number | null;
 }
@@ -40,6 +42,7 @@ export interface UsdaCandidate {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fiberPer100g?: number | null;
 }
 
 export interface WebCandidate {
@@ -51,6 +54,7 @@ export interface WebCandidate {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fiberPer100g?: number | null;
   sources: { title: string; url: string }[];
 }
 
@@ -69,6 +73,7 @@ export interface NutrientsPer100g {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fiberPer100g?: number | null;
 }
 
 export interface ParsedItem {
@@ -182,6 +187,25 @@ export interface NutrientNeeds {
   carbsG: number;
   saltG: number;
   warnings: string[];
+  proposed: Targets;
+  current: Targets;
+}
+
+export interface AppUser {
+  id: string;
+  name: string;
+}
+
+export interface TargetHistoryEntry {
+  date: string;
+  at: string;
+  targets: Targets;
+}
+
+export interface MealPreview {
+  items: { name: string; quantityG: number; known: boolean; note?: string | null; calories?: number; saltG?: number; proteinG?: number; carbsG?: number; fatG?: number }[];
+  total: Nutrients;
+  day: Nutrients;
 }
 
 export interface MealSuggestion {
