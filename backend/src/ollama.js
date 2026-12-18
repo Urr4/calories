@@ -57,10 +57,56 @@ function setOllamaUrl(url) {
   );
 }
 
+// Model download: a missing model is pulled automatically (at startup, on warm-up
+// and when a request fails with "model not found"). Parallel requests share one pull.
+const pulls = new Map();
+const PULL_TIMEOUT_MS = 60 * 60 * 1000;
+
+const isModelMissing = (status, body) => status === 404 && /not found/i.test(body);
+
+function pullModel(model) {
+  if (!pulls.has(model)) {
+    console.log(`[ollama] Lade Modell herunter: ${model} …`);
+    const p = fetch(`${getOllamaUrl()}/api/pull`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, stream: false }),
+      signal: AbortSignal.timeout(PULL_TIMEOUT_MS),
+    })
+      .then(async (res) => {
+        const body = (await res.text().catch(() => '')).slice(0, 300);
+        if (!res.ok) throw new Error(`Download von „${model}“ fehlgeschlagen (HTTP ${res.status}${body ? `: ${body}` : ''})`);
+        console.log(`[ollama] Modell bereit: ${model}`);
+      })
+      .finally(() => pulls.delete(model));
+    pulls.set(model, p);
+  }
+  return pulls.get(model);
+}
+
+async function installedModels() {
+  const res = await fetch(`${getOllamaUrl()}/api/tags`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return ((await res.json()).models || []).map((m) => m.name);
+}
+
+// Downloads the text and vision model if they are not installed yet. Never throws.
+async function ensureModels() {
+  try {
+    const installed = await installedModels();
+    for (const model of new Set([OLLAMA_MODEL, OLLAMA_VISION_MODEL])) {
+      const tag = model.includes(':') ? model : `${model}:latest`;
+      if (!installed.includes(tag) && !installed.includes(model)) await pullModel(model);
+    }
+  } catch (err) {
+    console.error(`[ollama] Modell-Prüfung übersprungen: ${err.message}`);
+  }
+}
+
 // Calls Ollama's chat endpoint and turns every failure into a message that
 // says what went wrong (and logs details with timing) instead of a bare
 // "operation aborted".
-async function chat(label, payload, timeoutMs) {
+async function chat(label, payload, timeoutMs, retried = false) {
   const url = `${getOllamaUrl()}/api/chat`;
   const started = Date.now();
   const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
@@ -82,6 +128,12 @@ async function chat(label, payload, timeoutMs) {
   }
   if (!res.ok) {
     const body = (await res.text().catch(() => '')).slice(0, 300);
+    if (!retried && isModelMissing(res.status, body)) {
+      const model = payload.model || OLLAMA_MODEL;
+      console.warn(`[ollama] ${label}: Modell ${model} fehlt, lade es herunter`);
+      await pullModel(model);
+      return chat(label, payload, timeoutMs, true);
+    }
     console.error(`[ollama] ${label} HTTP ${res.status} after ${elapsed()}: model=${payload.model || OLLAMA_MODEL}: ${body}`);
     throw new Error(`Ollama antwortete mit HTTP ${res.status}${body ? `: ${body}` : ''}`);
   }
@@ -118,6 +170,7 @@ async function extractIngredients(text, knownNames = [], hints = [], unitWeights
 // Loads the model into memory ahead of time (empty prompt, no generation).
 // Fire-and-forget: failures are irrelevant, the real request will retry.
 function warmUp() {
+  void ensureModels();
   fetch(`${getOllamaUrl()}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -498,4 +551,4 @@ async function adviseDiet(dataText, findings, hits, userPrompt = '', mode = 'die
   return { summary, recommendations };
 }
 
-module.exports = { warmUp, extractIngredients, estimatePlate, matchDish, estimateNutrition, estimateFiber, estimateCookingFactor, planDietAnalysis, adviseDiet, suggestDish, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };
+module.exports = { warmUp, ensureModels, pullModel, extractIngredients, estimatePlate, matchDish, estimateNutrition, estimateFiber, estimateCookingFactor, planDietAnalysis, adviseDiet, suggestDish, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

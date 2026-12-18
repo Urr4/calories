@@ -48,6 +48,7 @@ async function main() {
     });
   });
 
+  require('./ollama').ensureModels();
   app.listen(PORT, () => {
     console.log(`calories backend listening on port ${PORT} (DB: ${DB_PATH})`);
   });

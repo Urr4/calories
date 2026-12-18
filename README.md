@@ -67,8 +67,7 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Abnehmziel; Eiweiß 1,6 g/kg, Fett 25 %). Geburtsdatum, Größe, Aktivität und
   Abnehmziel unter Zahnrad → „Ich-Config“.
 - **Teller-Foto**: Im Eintragen-Modus „Foto“ ein Bild des Tellers aufnehmen;
-  ein Vision-Modell (`OLLAMA_VISION_MODEL`, Standard `qwen2.5vl:7b`, auf dem
-  Ollama-Server per `ollama pull qwen2.5vl:7b` installieren) erkennt Zutaten/
+  ein Vision-Modell (`OLLAMA_VISION_MODEL`, Standard `qwen2.5vl:7b`, Modell wird bei Bedarf automatisch geladen) erkennt Zutaten/
   Gerichte und schätzt Gramm (keine Kalorien). Als Größenreferenz
   legst du deine Hand neben den Teller; ihre Länge (Mittelfingerspitze bis
   Handgelenk) stellst du in der Ich-Config ein. Die Analyse läuft als Job im
@@ -119,7 +118,9 @@ npm run dev             # http://localhost:5173, proxied /api -> localhost:3003
 Das LLM wird über Ollama angesprochen. Die URL wird in der App unter
 Einstellungen → „Ollama URL“ gepflegt (Default `http://stefans-pc:11434`,
 überschreibbar per Env `OLLAMA_URL` als Startwert); das Modell steuert
-`OLLAMA_MODEL` (Default `qwen2.5:7b`). Das Modell bleibt per `keep_alive`
+`OLLAMA_MODEL` (Default `qwen2.5:7b`). Fehlende Modelle (Text und Vision) lädt
+die App beim Start und bei „model not found“ automatisch per `/api/pull`
+(erster Download mehrere GB, Anfrage wartet so lange). Das Modell bleibt per `keep_alive`
 (Env `OLLAMA_KEEP_ALIVE`, Default `60m`) im Speicher der GPU, und die App lädt
 es vor, sobald man ins Eingabefeld tippt. Das Laden dauert ca. 25 s, die Antwort
 selbst unter 1 s.
