@@ -65,6 +65,7 @@ export interface BarcodeProduct extends NutrientsPer100g {
   imageUrl: string | null;
   servingSize: string | null;
   warnings: string[];
+  fiberPer100g?: number | null;
 }
 
 export interface NutrientsPer100g {
@@ -73,7 +74,6 @@ export interface NutrientsPer100g {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
-  fiberPer100g?: number | null;
 }
 
 export interface ParsedItem {

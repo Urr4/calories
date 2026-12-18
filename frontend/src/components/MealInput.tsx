@@ -289,7 +289,7 @@ export default function MealInput({ date, onSaved }: Props) {
     }
   };
 
-  const confirmProduct = async (values: NutrientsPer100g) => {
+  const confirmProduct = async (values: NutrientsPer100g & { fiberPer100g?: number | null }) => {
     const cur = pendingRef.current?.items.find((i) => !i.ingredient);
     if (!cur || !product || inFlight.current) return;
     inFlight.current = true;

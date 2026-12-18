@@ -15,7 +15,7 @@ interface Props {
   ingredientName: string;
   busy?: boolean;
   error?: string | null;
-  onConfirm: (values: NutrientsPer100g) => void;
+  onConfirm: (values: NutrientsPer100g & { fiberPer100g?: number | null }) => void;
   onRescan: () => void;
 }
 
