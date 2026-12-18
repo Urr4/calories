@@ -20,7 +20,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Write-Host 'remove-ollama-launcher v3'
+Write-Host 'remove-ollama-launcher v4'
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -61,28 +61,39 @@ if ($RemoveOllamaAccess) {
 }
 
 # Das vom Helfer gestartete "ollama serve" (und dessen Eltern-Prozess) hält die Log-Dateien offen.
+# Die Tray-App startet ollama.exe neu, deshalb zuerst sie beenden und mehrfach wiederholen.
 $dir = Join-Path $env:USERPROFILE '.scripts\ollama'
-$holders = @(Get-CimInstance Win32_Process | Where-Object {
-  $_.ProcessId -ne $PID -and (
-    $_.Name -like 'ollama*' -or
-    $_.CommandLine -like '*.scripts\ollama*' -or
-    $_.ExecutablePath -like '*\Ollama\*')
-})
-foreach ($p in $holders) {
-  Write-Host "Beende Prozess $($p.ProcessId) ($($p.Name))"
-  Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+$holders = @()
+function Find-Holders {
+  @(Get-CimInstance Win32_Process | Where-Object {
+    $_.ProcessId -ne $PID -and (
+      $_.Name -like 'ollama*' -or
+      $_.CommandLine -like '*.scripts\ollama*' -or
+      $_.ExecutablePath -like '*\Ollama\*')
+  } | Sort-Object { if ($_.Name -like 'ollama app*') { 0 } else { 1 } })
 }
-if ($holders) { Start-Sleep -Seconds 3 }
+for ($round = 1; $round -le 3; $round++) {
+  $found = Find-Holders
+  if (-not $found) { break }
+  $holders += $found
+  foreach ($p in $found) {
+    Write-Host "Beende Prozess $($p.ProcessId) ($($p.Name))"
+    try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { Write-Warning $_.Exception.Message }
+  }
+  Start-Sleep -Seconds 3
+}
 
 if (Test-Path $dir) {
   for ($i = 1; $i -le 5 -and (Test-Path $dir); $i++) {
-    Get-ChildItem -Path $dir -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -Path $dir -Recurse -Force -ErrorAction SilentlyContinue
+    foreach ($f in @(Get-ChildItem -Path $dir -Recurse -Force -File -ErrorAction SilentlyContinue)) {
+      try { [System.IO.File]::Delete($f.FullName) } catch { }
+    }
+    try { [System.IO.Directory]::Delete($dir, $true) } catch { }
     if (Test-Path $dir) { Start-Sleep -Seconds 2 }
   }
   if (Test-Path $dir) {
     Write-Warning "Ordner konnte nicht vollständig gelöscht werden. PC neu starten und dann von Hand löschen: $dir"
-    Get-ChildItem -Path $dir -Recurse -Force | ForEach-Object { Write-Host "  übrig: $($_.FullName)" }
+    Get-ChildItem -Path $dir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  übrig: $($_.FullName)" }
   } else {
     Write-Host "Ordner gelöscht: $dir"
   }
