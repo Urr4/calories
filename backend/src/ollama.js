@@ -64,21 +64,59 @@ const PULL_TIMEOUT_MS = 60 * 60 * 1000;
 
 const isModelMissing = (status, body) => status === 404 && /not found/i.test(body);
 
+// Streams the pull (progress keeps the connection alive; a plain request gets
+// dropped by Ollama/Windows during multi-GB downloads) and resumes on errors.
+async function pullOnce(model) {
+  const res = await fetch(`${getOllamaUrl()}/api/pull`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, stream: true }),
+    signal: AbortSignal.timeout(PULL_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const body = (await res.text().catch(() => '')).slice(0, 300);
+    throw new Error(`HTTP ${res.status}${body ? `: ${body}` : ''}`);
+  }
+  let buf = '';
+  let lastLog = 0;
+  let success = false;
+  for await (const chunk of res.body) {
+    buf += chunk.toString();
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      if (msg.error) throw new Error(msg.error);
+      if (msg.status === 'success') success = true;
+      if (msg.total && Date.now() - lastLog > 15000) {
+        lastLog = Date.now();
+        console.log(`[ollama] ${model}: ${Math.round(((msg.completed || 0) / msg.total) * 100)}%`);
+      }
+    }
+  }
+  if (!success) throw new Error('Verbindung während des Downloads beendet');
+}
+
 function pullModel(model) {
   if (!pulls.has(model)) {
     console.log(`[ollama] Lade Modell herunter: ${model} …`);
-    const p = fetch(`${getOllamaUrl()}/api/pull`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, stream: false }),
-      signal: AbortSignal.timeout(PULL_TIMEOUT_MS),
-    })
-      .then(async (res) => {
-        const body = (await res.text().catch(() => '')).slice(0, 300);
-        if (!res.ok) throw new Error(`Download von „${model}“ fehlgeschlagen (HTTP ${res.status}${body ? `: ${body}` : ''})`);
-        console.log(`[ollama] Modell bereit: ${model}`);
-      })
-      .finally(() => pulls.delete(model));
+    const p = (async () => {
+      let lastErr;
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          await pullOnce(model);
+          console.log(`[ollama] Modell bereit: ${model}`);
+          return;
+        } catch (err) {
+          lastErr = err;
+          console.error(`[ollama] Download ${model} Versuch ${attempt} fehlgeschlagen: ${err.message}`);
+          await new Promise((r) => setTimeout(r, 5000 * attempt));
+        }
+      }
+      throw new Error(`Download von „${model}“ fehlgeschlagen (${lastErr.message})`);
+    })().finally(() => pulls.delete(model));
     pulls.set(model, p);
   }
   return pulls.get(model);

@@ -31,6 +31,7 @@ before(async () => {
     let body = '';
     req.on('data', (d) => (body += d));
     req.on('end', async () => {
+      if (req.url === '/api/pull') return res.end('{"status":"success"}\n');
       if (req.url !== '/api/chat') return res.end('{"models":[]}');
       const payload = JSON.parse(body);
       chatCalls.push(payload);
