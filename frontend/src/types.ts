@@ -16,7 +16,6 @@ export interface Ingredient {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
-  fiberPer100g?: number | null;
 }
 
 export interface OffCandidate {
@@ -27,7 +26,6 @@ export interface OffCandidate {
   caloriesPer100g: number | null;
   proteinPer100g: number | null;
   fatPer100g: number | null;
-  fiberPer100g?: number | null;
   carbsPer100g: number | null;
   saltPer100g: number | null;
 }
@@ -42,7 +40,6 @@ export interface UsdaCandidate {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
-  fiberPer100g?: number | null;
 }
 
 export interface WebCandidate {
@@ -54,7 +51,6 @@ export interface WebCandidate {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
-  fiberPer100g?: number | null;
   sources: { title: string; url: string }[];
 }
 
@@ -65,7 +61,6 @@ export interface BarcodeProduct extends NutrientsPer100g {
   imageUrl: string | null;
   servingSize: string | null;
   warnings: string[];
-  fiberPer100g?: number | null;
 }
 
 export interface NutrientsPer100g {

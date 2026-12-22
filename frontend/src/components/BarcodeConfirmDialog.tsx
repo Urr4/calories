@@ -15,7 +15,7 @@ interface Props {
   ingredientName: string;
   busy?: boolean;
   error?: string | null;
-  onConfirm: (values: NutrientsPer100g & { fiberPer100g?: number | null }) => void;
+  onConfirm: (values: NutrientsPer100g) => void;
   onRescan: () => void;
 }
 
@@ -25,11 +25,8 @@ export default function BarcodeConfirmDialog({ product, ingredientName, busy, er
   const [values, setValues] = useState(
     Object.fromEntries(FIELDS.map(([k]) => [k, String(product[k])])) as Record<keyof NutrientsPer100g, string>
   );
-  const [fiber, setFiber] = useState(product.fiberPer100g != null ? String(product.fiberPer100g) : '');
-  const fiberNum = fiber.trim() === '' ? null : Number(fiber.replace(',', '.'));
-  const fiberOk = fiberNum === null || (Number.isFinite(fiberNum) && fiberNum >= 0);
   const parsed = Object.fromEntries(FIELDS.map(([k]) => [k, Number(values[k].replace(',', '.'))])) as unknown as NutrientsPer100g;
-  const valid = fiberOk && FIELDS.every(([k]) => values[k].trim() !== '' && parsed[k] >= 0);
+  const valid = FIELDS.every(([k]) => values[k].trim() !== '' && parsed[k] >= 0);
 
   return (
     <Dialog open fullWidth maxWidth="xs" onClose={onRescan}>
@@ -66,20 +63,11 @@ export default function BarcodeConfirmDialog({ product, ingredientName, busy, er
               slotProps={{ htmlInput: { inputMode: 'decimal' } }}
             />
           ))}
-          <TextField
-            size="small"
-            label="Ballaststoffe (g, optional)"
-            value={fiber}
-            onChange={(e) => setFiber(e.target.value)}
-            error={!fiberOk}
-            helperText={fiber.trim() === '' ? 'Nicht angegeben – wird beim Verwenden erfragt' : undefined}
-            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-          />
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onRescan} disabled={busy}>Erneut scannen</Button>
-        <Button variant="contained" disabled={busy || !valid} onClick={() => onConfirm({ ...parsed, fiberPer100g: fiberNum })}>OK</Button>
+        <Button variant="contained" disabled={busy || !valid} onClick={() => onConfirm(parsed)}>OK</Button>
       </DialogActions>
     </Dialog>
   );

@@ -6,12 +6,45 @@ const { v4: uuidv4 } = require('uuid');
 let _db = null;
 let _dbPath = null;
 
-function saveDb() {
-  const data = _db.export();
+// Writing the whole database to (NFS) disk is slow and used to block the server
+// after every single statement, so entering several ingredients in a row made the
+// app hang. Writes are now coalesced: one export shortly after the last change.
+const SAVE_DELAY_MS = 400;
+let _saveTimer = null;
+
+function writeDbNow() {
+  if (!_db || !_dbPath) return;
   const tmp = _dbPath + '.tmp';
-  fs.writeFileSync(tmp, Buffer.from(data));
+  fs.writeFileSync(tmp, Buffer.from(_db.export()));
   fs.renameSync(tmp, _dbPath);
 }
+
+function flushDb() {
+  if (_saveTimer) {
+    clearTimeout(_saveTimer);
+    _saveTimer = null;
+  }
+  writeDbNow();
+}
+
+function saveDb() {
+  if (_saveTimer) return;
+  _saveTimer = setTimeout(() => {
+    _saveTimer = null;
+    try {
+      writeDbNow();
+    } catch (err) {
+      console.error(`DB speichern fehlgeschlagen: ${err.message}`);
+    }
+  }, SAVE_DELAY_MS);
+}
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.once(sig, () => {
+    try { flushDb(); } finally { process.exit(0); }
+  });
+}
+process.on('exit', () => { try { if (_saveTimer) flushDb(); } catch { /* nothing left to do */ } });
 
 // The stored decision which source (Open Food Facts, USDA, manual entry) an
 // ingredient name refers to. name_key is the normalized (lower-case) name.
@@ -99,10 +132,6 @@ function migrate() {
   // Which state the per-100g values describe: 'raw' (uncooked/dry, as on the package) or 'cooked'.
   if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'nutrition_state')) {
     _db.exec(`ALTER TABLE ingredients ADD COLUMN nutrition_state TEXT NOT NULL DEFAULT 'raw'`);
-  }
-  // Dietary fibre per 100 g; NULL = not known yet (the user is asked for it when the ingredient is used).
-  if (!all('PRAGMA table_info(ingredients)').some((c) => c.name === 'fiber_per_100g')) {
-    _db.exec('ALTER TABLE ingredients ADD COLUMN fiber_per_100g REAL');
   }
   if (mealCols.length && !mealCols.includes('kind')) {
     _db.exec(`ALTER TABLE meals ADD COLUMN kind TEXT NOT NULL DEFAULT 'ingredients'`);
@@ -243,7 +272,7 @@ function migrate() {
     const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     _db.run("INSERT INTO weights (id, entry_date, weight_kg, user_id) VALUES (?, ?, 121, 'default')", [newId(), date]);
   }
-  saveDb();
+  flushDb();
 }
 
 const DEFAULT_USER = 'default';
@@ -319,4 +348,4 @@ function newId() {
   return uuidv4();
 }
 
-module.exports = { DEFAULT_USER, initDb, getDb, all, get, run, newId, saveDb };
+module.exports = { DEFAULT_USER, initDb, getDb, all, get, run, newId, saveDb, flushDb };

@@ -56,13 +56,9 @@ export const mealsApi = {
 export const ingredientsApi = {
   list: (q = '', kind?: IngredientKind, accuracy?: IngredientAccuracy) =>
     api.get<Ingredient[]>('/ingredients', { params: { q, kind, accuracy } }).then((r) => r.data),
-  update: (id: string, data: NutrientsPer100g & { fiberPer100g?: number | null; name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy; nutritionState?: 'raw' | 'cooked' }) =>
+  update: (id: string, data: NutrientsPer100g & { name: string; kind?: IngredientKind; accuracy?: IngredientAccuracy; nutritionState?: 'raw' | 'cooked' }) =>
     api.put<Ingredient>(`/ingredients/${id}`, data).then((r) => r.data),
   remove: (id: string) => api.delete(`/ingredients/${id}`),
-  estimateFiber: (id: string) =>
-    api.post<{ fiberPer100g: number | null }>(`/ingredients/${id}/estimate-fiber`).then((r) => r.data),
-  setFiber: (id: string, fiberPer100g: number) =>
-    api.put<Ingredient>(`/ingredients/${id}/fiber`, { fiberPer100g }).then((r) => r.data),
   // Stores the decision that `name` is the product with this barcode.
   resolve: (name: string, barcode: string, kind: IngredientKind = 'ingredient') =>
     api.post<Ingredient>('/ingredients', { name, barcode, kind }).then((r) => r.data),
@@ -79,7 +75,6 @@ export const ingredientsApi = {
   save: (
     name: string,
     data: NutrientsPer100g & {
-      fiberPer100g?: number | null;
       source: 'usda' | 'web' | 'manual' | 'openfoodfacts';
       sourceId?: string;
       productName?: string;

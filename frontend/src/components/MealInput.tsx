@@ -9,7 +9,6 @@ import type { BarcodeProduct, Ingredient, Meal, NutrientsPer100g, ParsedItem, Pl
 import BarcodeScanDialog from './BarcodeScanDialog';
 import BarcodeConfirmDialog from './BarcodeConfirmDialog';
 import IngredientPickerDialog from './IngredientPickerDialog';
-import FiberDialog from './FiberDialog';
 import SpeculateDialog from './SpeculateDialog';
 import MealSuggestDialog from './MealSuggestDialog';
 import PlateReviewDialog, { type ReviewedRow } from './PlateReviewDialog';
@@ -68,8 +67,6 @@ export default function MealInput({ date, onSaved }: Props) {
   const [known, setKnown] = useState<Ingredient[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [savedInfo, setSavedInfo] = useState<string | null>(null);
-  const [fiberAsk, setFiberAsk] = useState<{ p: Pending; ingredient: Ingredient } | null>(null);
-  const skippedFiber = useRef(new Set<string>());
   const [speculation, setSpeculation] = useState<ParsedItem[] | null>(null);
   // Blocks re-entry while a meal is being parsed or saved (double taps, repeated events).
   const inFlight = useRef(false);
@@ -95,13 +92,6 @@ export default function MealInput({ date, onSaved }: Props) {
       setPending(p);
       return;
     }
-    const missingFiber = p.items.find(
-      (i) => i.ingredient && i.ingredient.fiberPer100g == null && !skippedFiber.current.has(i.ingredient.id)
-    )?.ingredient;
-    if (missingFiber) {
-      setFiberAsk({ p, ingredient: missingFiber });
-      return;
-    }
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -123,16 +113,6 @@ export default function MealInput({ date, onSaved }: Props) {
       inFlight.current = false;
       setBusy(false);
     }
-  };
-
-  const fiberDone = (ingredient: Ingredient | null) => {
-    if (!fiberAsk) return;
-    const { p, ingredient: asked } = fiberAsk;
-    setFiberAsk(null);
-    if (!ingredient) skippedFiber.current.add(asked.id);
-    void proceed(
-      ingredient ? { ...p, items: p.items.map((i) => (i.ingredient?.id === ingredient.id ? { ...i, ingredient } : i)) } : p
-    );
   };
 
   const speculate = async () => {
@@ -289,7 +269,7 @@ export default function MealInput({ date, onSaved }: Props) {
     }
   };
 
-  const confirmProduct = async (values: NutrientsPer100g & { fiberPer100g?: number | null }) => {
+  const confirmProduct = async (values: NutrientsPer100g) => {
     const cur = pendingRef.current?.items.find((i) => !i.ingredient);
     if (!cur || !product || inFlight.current) return;
     inFlight.current = true;
@@ -484,9 +464,6 @@ export default function MealInput({ date, onSaved }: Props) {
           Mahlzeiten vorschlagen
         </Button>
       </Stack>
-      {fiberAsk && (
-        <FiberDialog ingredient={fiberAsk.ingredient} onDone={fiberDone} onSkip={() => fiberDone(null)} />
-      )}
       {speculation && (
         <SpeculateDialog date={date} items={speculation} onEnter={enterSpeculation} onClose={() => setSpeculation(null)} />
       )}

@@ -8,6 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Snackbar,
   List,
   ListItemButton,
   ListItemText,
@@ -16,7 +17,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { errorMessage, ingredientsApi } from '../api/client';
+import { errorMessage, ingredientsApi, mealsApi } from '../api/client';
+import { toDateString } from '../dates';
 import type { BarcodeProduct, Ingredient, IngredientAccuracy, IngredientKind, NutrientsPer100g } from '../types';
 import BarcodeScanDialog from '../components/BarcodeScanDialog';
 import BarcodeConfirmDialog from '../components/BarcodeConfirmDialog';
@@ -66,13 +68,10 @@ function EditDialog({ ingredient, onClose, onChanged }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [fiber, setFiber] = useState(ingredient.fiberPer100g != null ? String(ingredient.fiberPer100g) : '');
-  const fiberNum = fiber.trim() === '' ? null : Number(fiber.replace(',', '.'));
-  const fiberOk = fiberNum === null || (Number.isFinite(fiberNum) && fiberNum >= 0);
   const nums = Object.fromEntries(
     FIELDS.map(([k]) => [k, Number(values[k].replace(',', '.'))])
   ) as Record<Field, number>;
-  const valid = fiberOk && name.trim() !== '' && FIELDS.every(([k]) => values[k].trim() !== '' && nums[k] >= 0);
+  const valid = name.trim() !== '' && FIELDS.every(([k]) => values[k].trim() !== '' && nums[k] >= 0);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -120,14 +119,6 @@ function EditDialog({ ingredient, onClose, onChanged }: {
               slotProps={{ htmlInput: { inputMode: 'decimal' } }}
             />
           ))}
-          <TextField
-            size="small"
-            label="Ballaststoffe (g, optional)"
-            value={fiber}
-            onChange={(e) => setFiber(e.target.value)}
-            error={!fiberOk}
-            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-          />
         </Stack>
       </DialogContent>
       <DialogActions>
@@ -143,7 +134,7 @@ function EditDialog({ ingredient, onClose, onChanged }: {
         <Button
           variant="contained"
           disabled={busy || !valid}
-          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, fiberPer100g: fiberNum, kind, accuracy, nutritionState }))}
+          onClick={() => run(() => ingredientsApi.update(ingredient.id, { name: name.trim(), ...nums, kind, accuracy, nutritionState }))}
         >
           Speichern
         </Button>
@@ -156,7 +147,7 @@ function EditDialog({ ingredient, onClose, onChanged }: {
 // (search, barcode scan, online estimate or manual values); the result
 // replaces the stored values under the same name.
 function RecaptureFlow({ ingredient, onDone, onClose }: {
-  ingredient: Ingredient;
+  ingredient: { name: string; kind: IngredientKind };
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -226,6 +217,87 @@ function RecaptureFlow({ ingredient, onDone, onClose }: {
   );
 }
 
+// Asks for the name (and kind) of an ingredient that is stored without logging it.
+function NewIngredientDialog({ onStart, onClose }: {
+  onStart: (name: string, kind: IngredientKind) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<IngredientKind>('ingredient');
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>Neu speichern</DialogTitle>
+      <DialogContent>
+        <Stack spacing={1.5} sx={{ mt: 1 }}>
+          <TextField autoFocus size="small" label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <TextField select size="small" label="Art" value={kind} onChange={(e) => setKind(e.target.value as IngredientKind)}>
+            {Object.entries(KIND_LABEL).map(([k, l]) => <MenuItem key={k} value={k}>{l}</MenuItem>)}
+          </TextField>
+          <Typography variant="body2" color="text.secondary">
+            Danach suchen, scannen, online schätzen oder manuell eintragen. Es wird nichts für heute eingetragen.
+          </Typography>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Abbrechen</Button>
+        <Button variant="contained" disabled={!name.trim()} onClick={() => onStart(name.trim(), kind)}>Weiter</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+// Logs an ingredient/dish for today with an amount in grams.
+function LogTodayDialog({ ingredient, onClose, onLogged }: {
+  ingredient: Ingredient;
+  onClose: () => void;
+  onLogged: (info: string) => void;
+}) {
+  const [grams, setGrams] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const g = Number(grams.replace(',', '.'));
+  const save = async () => {
+    if (busy || !(g > 0)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await mealsApi.create({
+        date: toDateString(new Date()),
+        text: ingredient.name,
+        kind: ingredient.kind === 'dish' ? 'dish' : 'ingredients',
+        items: [{ ingredientId: ingredient.id, quantityG: g }],
+      });
+      onLogged(`Heute eingetragen: ${g} g ${ingredient.name}`);
+    } catch (err) {
+      setError(errorMessage(err, 'Eintragen fehlgeschlagen.'));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>„{ingredient.name}“ heute eintragen</DialogTitle>
+      <DialogContent>
+        <Stack spacing={1.5} sx={{ mt: 1 }}>
+          {error && <Alert severity="error">{error}</Alert>}
+          <TextField
+            autoFocus
+            size="small"
+            label="Menge (g)"
+            value={grams}
+            onChange={(e) => setGrams(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && save()}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Abbrechen</Button>
+        <Button variant="contained" disabled={busy || !(g > 0)} onClick={save}>Eintragen</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 // Lists the stored ingredients (searchable) so wrong values can be corrected.
 export default function IngredientsPage() {
   const [query, setQuery] = useState('');
@@ -235,6 +307,10 @@ export default function IngredientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Ingredient | null>(null);
   const [recapturing, setRecapturing] = useState<Ingredient | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newItem, setNewItem] = useState<{ name: string; kind: IngredientKind } | null>(null);
+  const [logging, setLogging] = useState<Ingredient | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -253,6 +329,7 @@ export default function IngredientsPage() {
     <Box sx={{ p: 2 }}>
       <Stack spacing={1.5}>
         {error && <Alert severity="error">{error}</Alert>}
+        <Button variant="outlined" onClick={() => setCreating(true)}>Neue Zutat / Gericht speichern</Button>
         <TextField size="small" label="Zutat suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Stack direction="row" spacing={1}>
           <TextField select size="small" label="Art" value={kindFilter} onChange={(e) => setKindFilter(e.target.value as '' | IngredientKind)} fullWidth>
@@ -277,10 +354,47 @@ export default function IngredientsPage() {
               <Button size="small" onClick={() => setRecapturing(i)} sx={{ ml: 1 }}>
                 Neu erfassen
               </Button>
+              <Button size="small" onClick={() => setLogging(i)}>
+                Heute eintragen
+              </Button>
             </Box>
           ))}
         </List>
       </Stack>
+      {creating && (
+        <NewIngredientDialog
+          onClose={() => setCreating(false)}
+          onStart={(name, kind) => {
+            setCreating(false);
+            setNewItem({ name, kind });
+          }}
+        />
+      )}
+      {newItem && (
+        <RecaptureFlow
+          key={`${newItem.kind}:${newItem.name}`}
+          ingredient={newItem}
+          onClose={() => setNewItem(null)}
+          onDone={() => {
+            setInfo(`Gespeichert: ${newItem.name}`);
+            setNewItem(null);
+            load();
+          }}
+        />
+      )}
+      {logging && (
+        <LogTodayDialog
+          ingredient={logging}
+          onClose={() => setLogging(null)}
+          onLogged={(msg) => {
+            setLogging(null);
+            setInfo(msg);
+          }}
+        />
+      )}
+      <Snackbar open={!!info} autoHideDuration={4000} onClose={() => setInfo(null)}>
+        <Alert severity="success" variant="filled" onClose={() => setInfo(null)}>{info}</Alert>
+      </Snackbar>
       {recapturing && (
         <RecaptureFlow
           key={recapturing.id}

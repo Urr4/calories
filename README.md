@@ -89,8 +89,11 @@ Kohlenhydraten und Fett. Mahlzeiten werden als Freitext eingegeben.
   Soll-Mengen und Nährstoffbedarf sind je Nutzer. Der aktive Nutzer wird im Browser gemerkt (Header `X-User-Id`).
 - **Nährstoffbedarf prüfen** zeigt Min/Optimum/Max und kann sie als neue Soll-Mengen übernehmen. Der Verlauf der
   Soll-Mengen wird gespeichert und im Soll-Mengen-Dialog je Nährwert als Liniendiagramm angezeigt.
-- **Ballaststoffe** werden je Zutat beim Scannen/Schätzen mitgespeichert (nicht in der Tagesliste). Fehlt der Wert
-  beim Eintragen, wird er abgefragt (eintragen, online schätzen oder überspringen).
+- **Zutaten-Menü**: „Neue Zutat / Gericht speichern“ legt einen Eintrag nur in der Zutatenliste an (suchen, scannen,
+  online schätzen oder manuell), ohne etwas für heute einzutragen. „Heute eintragen“ an einer Zutat trägt sie mit
+  einer Menge in Gramm direkt für heute ein.
+- Datenbankschreibzugriffe werden gebündelt (ein Schreibvorgang kurz nach der letzten Änderung, Flush bei SIGTERM),
+  damit mehrere Einträge hintereinander den Server auf dem NFS nicht blockieren.
 
 ## Tech-Stack
 

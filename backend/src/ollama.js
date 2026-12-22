@@ -320,11 +320,10 @@ async function estimatePlate(imageBase64, { knownNames = [], handCm = 19, exampl
 }
 
 const NUTRITION_PROMPT = `Du bestimmst die durchschnittlichen Nährwerte je 100 g eines Lebensmittels anhand von Web-Suchergebnissen.
-Antworte ausschließlich mit JSON der Form {"calories":0,"protein":0,"fat":0,"carbs":0,"salt":0,"fiber":0}.
+Antworte ausschließlich mit JSON der Form {"calories":0,"protein":0,"fat":0,"carbs":0,"salt":0}.
 Regeln:
 - Alle Werte gelten je 100 g (kcal bzw. Gramm). Rechne Angaben je Portion oder Stück anhand der genannten Gewichte auf 100 g um.
 - Gibt es mehrere Quellen, bilde einen sinnvollen Durchschnitt und ignoriere Ausreißer.
-- "fiber" sind Ballaststoffe in Gramm je 100 g (schätze sinnvoll, wenn nicht genannt).
 - "salt" ist Salz in Gramm (Natrium in g x 2,5). Fehlt die Angabe, schätze sie sinnvoll aus dem Lebensmittel.
 - Verwende nur Zahlen aus den Suchergebnissen; liefern sie keine brauchbaren Nährwerte, antworte {"error":"keine Nährwerte gefunden"}.`;
 
@@ -383,32 +382,7 @@ function parseNutrition(content) {
     }
     v[key] = Math.round(n * 10) / 10;
   }
-  const fiber = Number(parsed?.fiber);
-  v.fiber = Number.isFinite(fiber) && fiber >= 0 && fiber <= 100 ? Math.round(fiber * 10) / 10 : null;
   return v;
-}
-
-const FIBER_PROMPT = `Du bestimmst anhand von Web-Suchergebnissen den durchschnittlichen Ballaststoffgehalt eines Lebensmittels je 100 g.
-Antworte ausschließlich mit JSON der Form {"fiber":0}. Der Wert ist in Gramm je 100 g. Gibt es mehrere Quellen, bilde einen sinnvollen Durchschnitt. Enthalten die Ergebnisse keine Angabe, schätze den üblichen Wert des Lebensmittels (Fleisch, Fisch, Eier, Öle: 0).`;
-
-// Fibre per 100 g of `food` from web hits ({ title, url, snippet }).
-async function estimateFiber(food, hits) {
-  const sources = hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.snippet}`).join('\n\n');
-  const content = await chat('fiber', {
-    messages: [
-      { role: 'system', content: FIBER_PROMPT },
-      { role: 'user', content: `Lebensmittel: ${food}\n\nSuchergebnisse:\n${sources || '(keine)'}` },
-    ],
-  }, OLLAMA_TIMEOUT_MS);
-  let parsed;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new Error('Die Antwort des Sprachmodells (Ballaststoffe) war kein gültiges JSON.');
-  }
-  const n = Number(parsed?.fiber);
-  if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error('Das Sprachmodell lieferte keinen plausiblen Ballaststoffwert.');
-  return Math.round(n * 10) / 10;
 }
 
 function parseItems(content) {
@@ -589,4 +563,4 @@ async function adviseDiet(dataText, findings, hits, userPrompt = '', mode = 'die
   return { summary, recommendations };
 }
 
-module.exports = { warmUp, ensureModels, pullModel, extractIngredients, estimatePlate, matchDish, estimateNutrition, estimateFiber, estimateCookingFactor, planDietAnalysis, adviseDiet, suggestDish, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };
+module.exports = { warmUp, ensureModels, pullModel, extractIngredients, estimatePlate, matchDish, estimateNutrition, estimateCookingFactor, planDietAnalysis, adviseDiet, suggestDish, parseNutrition, translate, parseItems, getOllamaUrl, setOllamaUrl, DEFAULT_OLLAMA_URL };

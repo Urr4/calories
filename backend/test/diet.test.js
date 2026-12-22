@@ -64,7 +64,6 @@ before(async () => {
       }
       if (/Kochen\/Garen ändert/.test(p.messages[0].content)) return reply(res, { cooked_g_per_100g_raw: 250 });
       if (/extrahierst/.test(p.messages[0].content)) return reply(res, { items: [{ name: 'Mais', quantity_g: 400, estimated: false, unit: 'Dose', count: 1 }] });
-      if (/Ballaststoffgehalt/.test(p.messages[0].content)) return reply(res, { fiber: 2.5 });
       if (/Websuchen/.test(p.messages[0].content)) {
         return reply(res, { findings: [{ topic: 'Salz', issue: 'Salami täglich' }], queries: ['Salami Alternativen weniger Salz'] });
       }
@@ -254,19 +253,6 @@ test('personal unit weights: a correction teaches "eine Dose" and the next parse
   assert.strictEqual(second.quantityG, 240);
   assert.match(second.unitNote, /240 g/);
   assert.strictEqual(second.estimated, true);
-});
-
-test('fibre: optional per ingredient, estimated online, set separately', async () => {
-  const n = { caloriesPer100g: 50, proteinPer100g: 1, carbsPer100g: 10, fatPer100g: 0, saltPer100g: 0 };
-  const ing = await (await post('/api/ingredients', { name: 'Fasertest', source: 'manual', ...n })).json();
-  assert.strictEqual(ing.fiberPer100g, null);
-  const est = await (await post(`/api/ingredients/${ing.id}/estimate-fiber`, {})).json();
-  assert.strictEqual(est.fiberPer100g, 2.5);
-  const put = await fetch(`${base}/api/ingredients/${ing.id}/fiber`, { method: 'PUT', headers: json, body: JSON.stringify({ fiberPer100g: 2.5 }) });
-  assert.strictEqual((await put.json()).fiberPer100g, 2.5);
-  const keep = await (await fetch(`${base}/api/ingredients/${ing.id}`, { method: 'PUT', headers: json, body: JSON.stringify({ name: 'Fasertest', ...n }) })).json();
-  assert.strictEqual(keep.fiberPer100g, 2.5);
-  assert.strictEqual((await fetch(`${base}/api/ingredients/${ing.id}/fiber`, { method: 'PUT', headers: json, body: JSON.stringify({ fiberPer100g: -1 }) })).status, 400);
 });
 
 test('users: own weights, profile, targets (with history) and meals; ingredients are shared', async () => {

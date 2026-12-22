@@ -23,7 +23,6 @@ function toApi(row) {
     proteinPer100g: row.protein_per_100g,
     carbsPer100g: row.carbs_per_100g,
     fatPer100g: row.fat_per_100g,
-    fiberPer100g: row.fiber_per_100g ?? null,
   };
 }
 
@@ -58,15 +57,6 @@ function readNutrients(body) {
     }
     v[f] = n;
   }
-  // Fibre is optional (blank = unknown, asked for when the ingredient is used).
-  const fiber = body.fiberPer100g;
-  if (fiber === '' || fiber == null) {
-    v.fiberPer100g = null;
-  } else if (Number.isFinite(Number(fiber)) && Number(fiber) >= 0 && Number(fiber) <= 100) {
-    v.fiberPer100g = Number(fiber);
-  } else {
-    return { error: 'fiberPer100g muss eine Zahl zwischen 0 und 100 sein' };
-  }
   return { values: v };
 }
 
@@ -87,36 +77,11 @@ router.put('/:id', (req, res) => {
   if (clash) return res.status(409).json({ error: `Es gibt bereits eine Zutat „${name}“.` });
   db.run(
     `UPDATE ingredients SET name = ?, name_key = ?, calories_per_100g = ?, salt_per_100g = ?,
-       protein_per_100g = ?, carbs_per_100g = ?, fat_per_100g = ?, kind = ?, accuracy = ?, nutrition_state = ?, fiber_per_100g = ? WHERE id = ?`,
+       protein_per_100g = ?, carbs_per_100g = ?, fat_per_100g = ?, kind = ?, accuracy = ?, nutrition_state = ? WHERE id = ?`,
     [name, key, values.caloriesPer100g, values.saltPer100g, values.proteinPer100g,
-      values.carbsPer100g, values.fatPer100g, kind, accuracy, nutritionState,
-      'fiberPer100g' in req.body ? values.fiberPer100g : existing.fiber_per_100g, existing.id]
+      values.carbsPer100g, values.fatPer100g, kind, accuracy, nutritionState, existing.id]
   );
   res.json(toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [existing.id])));
-});
-
-// Estimates the fibre content of a stored ingredient online (nothing is saved yet).
-router.post('/:id/estimate-fiber', async (req, res) => {
-  const row = db.get('SELECT name FROM ingredients WHERE id = ?', [req.params.id]);
-  if (!row) return res.status(404).json({ error: 'Zutat nicht gefunden' });
-  try {
-    const hits = await websearch.search(`${row.name} Ballaststoffe pro 100g`, 5).catch(() => []);
-    res.json({ fiberPer100g: await ollama.estimateFiber(row.name, hits) });
-  } catch (err) {
-    console.error(`Fiber estimate failed: ${err.message}`);
-    res.status(502).json({ error: err.message || 'Schätzung fehlgeschlagen' });
-  }
-});
-
-// Sets only the fibre value (the prompt that asks for it when an ingredient is used).
-router.put('/:id/fiber', (req, res) => {
-  const f = Number(req.body?.fiberPer100g);
-  if (!db.get('SELECT 1 AS x FROM ingredients WHERE id = ?', [req.params.id])) return res.status(404).json({ error: 'Zutat nicht gefunden' });
-  if (req.body?.fiberPer100g === '' || req.body?.fiberPer100g == null || !(f >= 0 && f <= 100)) {
-    return res.status(400).json({ error: 'Ballaststoffe müssen zwischen 0 und 100 g liegen' });
-  }
-  db.run('UPDATE ingredients SET fiber_per_100g = ? WHERE id = ?', [f, req.params.id]);
-  res.json(toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [req.params.id])));
 });
 
 router.delete('/:id', (req, res) => {
@@ -165,7 +130,6 @@ router.get('/search', async (req, res) => {
         fatPer100g: n.fat,
         carbsPer100g: n.carbs,
         saltPer100g: n.salt,
-        fiberPer100g: n.fiber,
         sources: hits.map(({ title, url }) => ({ title, url })),
       }]);
     }
@@ -188,17 +152,16 @@ function upsert(name, v, kind = 'ingredient') {
   const id = existing ? existing.id : db.newId();
   db.run(
     `INSERT INTO ingredients (id, name_key, name, barcode, product_name, calories_per_100g,
-       salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, source, source_id, kind, accuracy, nutrition_state, fiber_per_100g)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       salt_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, source, source_id, kind, accuracy, nutrition_state)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(name_key) DO UPDATE SET
        barcode = excluded.barcode, product_name = excluded.product_name,
        calories_per_100g = excluded.calories_per_100g, salt_per_100g = excluded.salt_per_100g,
        protein_per_100g = excluded.protein_per_100g, carbs_per_100g = excluded.carbs_per_100g,
        fat_per_100g = excluded.fat_per_100g, source = excluded.source,
-       source_id = excluded.source_id, accuracy = excluded.accuracy, nutrition_state = excluded.nutrition_state,
-       fiber_per_100g = excluded.fiber_per_100g`,
+       source_id = excluded.source_id, accuracy = excluded.accuracy, nutrition_state = excluded.nutrition_state`,
     [id, key, name, v.barcode ?? null, v.productName ?? null, v.caloriesPer100g, v.saltPer100g,
-      v.proteinPer100g, v.carbsPer100g, v.fatPer100g, v.source, v.sourceId ?? null, kind, accuracyForSource(v.source), v.nutritionState ?? stateForSource(v), v.fiberPer100g ?? null]
+      v.proteinPer100g, v.carbsPer100g, v.fatPer100g, v.source, v.sourceId ?? null, kind, accuracyForSource(v.source), v.nutritionState ?? stateForSource(v)]
   );
   return toApi(db.get('SELECT * FROM ingredients WHERE id = ?', [id]));
 }
@@ -235,7 +198,7 @@ router.post('/', async (req, res) => {
       source: 'openfoodfacts', sourceId: barcode, barcode, productName: product.name,
       caloriesPer100g: product.caloriesPer100g, saltPer100g: product.saltPer100g,
       proteinPer100g: product.proteinPer100g, carbsPer100g: product.carbsPer100g,
-      fatPer100g: product.fatPer100g, fiberPer100g: product.fiberPer100g ?? null,
+      fatPer100g: product.fatPer100g,
     }, kindOf(req.body.kind)));
   } catch (err) {
     console.error('Ingredient lookup failed', err);
